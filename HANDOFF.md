@@ -147,3 +147,8 @@
 - 產出：DAP-1325 唯讀模式讀取程式與離線自測已在 GitHub `main`；本機與遠端 commit SHA 相同。
 - 下一步／未完：WRE2206 即時狀態仍未實作或驗證；目前網路對手冊列出的 `zyxelsetup` 與 `192.168.1.2` 均不可達。待設備可達或取得遮蔽敏感欄位的 Status 頁資料後，再定義安全讀取流程。DAP CAPTCHA 仍列為 TODO。
 - 風險或坑：WRE2206 手冊記載的 HTTP Basic 驗證不保護傳輸內容；不得把手冊預設密碼當成目前密碼，也不得宣稱未讀取的當前模式。DAP 結果仍是未驗證身分的 HTTP 端點回報。
+## 2026-11-28 21:19 | codex
+- 做了：依使用者 code review 更新 HNAP `Admin` 大小寫註解、秘密記憶體／dump 風險說明、Ctrl+C 取消、共用 RFC1918 IPv4 規則、探索型號 heuristic 標示與歧義處理、開發自測旗標；README 改寫為繁體中文。依使用者要求，WRE2206 live status 維持未實作。
+- 產出：`README.md`、`Program.cs`、`DLinkHnapStatus.cs`、`DLinkHnapStatusOfflineTests.cs` 與新增的 `NetworkAddressPolicy.cs`。Build 0 警告／錯誤；離線自測 25/25；兩台設備離線 status 仍顯示 UNKNOWN；未發送設備請求。
+- 下一步／未完：獨立 verifier 第一輪未回覆，縮小重試因平台使用額度限制失敗；依流程標記 PAUSED_VERIFICATION。恢復時先對目前工作樹完成 verifier，再提交並處理先前尚未推送的本機提交。
+- 風險或坑：取消時已開始的 HTTP 請求仍可能到達設備；HNAP 身分仍未經 TLS 驗證；immutable managed string 不能保證清除。這次修改尚未提交或推送。

@@ -1,80 +1,85 @@
 # Wi-Fi Extender CLI
 
-This repository contains a local .NET CLI for the D-Link DAP-1325 Rev A and ZyXEL WRE2206 V1.00 documented in the supplied manuals.
+這是供本機使用的 .NET 命令列工具，參考 D-Link DAP-1325 Rev A 與 ZyXEL WRE2206 V1.00 手冊，列出管理頁、手冊中的出廠帳密提示，並提供有限的唯讀探索。DAP-1325 可選擇讀取目前操作模式；WRE2206 的即時狀態尚未實作。
 
-## Current scope
+## 支援範圍
 
-The CLI displays the manuals' factory-default hints, probes documented management URLs without logging in, and can optionally read the DAP-1325 current operation mode. Run `status --model dap1325 --live` for that one live read. The ordinary `status`/`modes` commands remain offline and report `UNKNOWN`; WRE2206 live status is not implemented.
-
-On 2026-11-28, the DAP-1325 A1 / firmware 1.06 login page showed no CAPTCHA on the device's Wi-Fi. Its Home page reported that it was connected to the existing network and showed one connected client. A live `CurrentOPMode` value is treated only as endpoint-reported data. An earlier browser login succeeded, but a later UI attempt stopped with an unknown submission result; no settings page was submitted or changed.
-
-The first CLI live attempt returned HTTP 404 and was not retried. After aligning SOAP serialization with the device's browser source and obtaining a new confirmation for `192.168.1.117`, a second run returned `WirelessRepeaterExtender`, mapped to Wi-Fi. This is endpoint-reported over HTTP, not cryptographically verified device identity.
-
-The manuals describe Web Configurator pages, not a supported CLI/API or stable response format. The DAP-1325 manual shows a custom password form and says first login opens a setup wizard that asks the owner to create an admin password. The WRE2206 guide shows HTTP Basic authentication and a Status page, but this slice has no captured authenticated HTML fixture, so it does not claim to read live WRE status either.
-
-## Device facts from the manuals
-
-| Device | Factory-default hint | Documented management location | Mode information |
+| 設備 | 手冊列出的管理位置 | 手冊中的出廠帳密提示 | 本工具的即時狀態 |
 | --- | --- | --- | --- |
-| DAP-1325 Rev A | Username `admin`; factory password is blank. This is not evidence of the current password. | `http://dlinkap.local/`; default IP `http://192.168.0.50/` before the extender receives a DHCP address. | Latest read (2026-11-28): endpoint reported `WirelessRepeaterExtender` (Wi-Fi). `status --model dap1325 --live` maps `WirelessAp` to Ethernet and `WirelessRepeaterExtender` to Wi-Fi. |
-| WRE2206 V1.00 | `admin` / `1234`. This is not evidence of the current password. | `http://zyxelsetup/` or default IP `http://192.168.1.2/`; the address may change after it joins an AP. | The manual defines it as a universal repeater. Current connection to the AP is a separate live status value. |
+| D-Link DAP-1325 Rev A | `http://dlinkap.local/`；尚未取得 DHCP 位址時的預設位置為 `http://192.168.0.50/` | 帳號 `admin`；密碼空白。這只代表出廠提示，不代表目前密碼。 | `status --model dap1325 --live` 可讀取 `CurrentOPMode`，輸出標示 `ENDPOINT_REPORTED`。 |
+| ZyXEL WRE2206 V1.00 | `http://zyxelsetup/`；預設位置 `http://192.168.1.2/`，加入上游 AP 後位址可能改變 | 帳號 `admin`；密碼 `1234`。這只代表出廠提示，不代表目前密碼。 | 未實作。手冊列的 Universal Repeater 是產品模式描述，不等於目前已連上上游 AP。 |
 
-The WRE2206 manual illustrates a browser HTTP Basic login prompt and warns that credentials are sent without a secure connection. The CLI does not send WRE2206 Basic credentials in this slice.
+一般 `status` 與 `modes` 指令不會連設備；目前模式回報為 `UNKNOWN`。手冊記載的出廠帳密不會被自動拿來登入。
 
-## Commands
+### DAP 登入名稱的大小寫
 
-- `defaults` displays the two manuals' factory-default hints.
-- `discover` checks only the documented targets and, if implemented, one exact user-supplied target. Discovery is unauthenticated and does not establish device authenticity.
-- `modes` distinguishes model-defined behavior from a live current mode.
-- `status` reports `UNKNOWN` without `--live`. `status --model dap1325 --live` asks for per-run confirmation, prompts for the password without echoing it, and reads only `GetOperationMode` after the two Login protocol stages. WRE2206 remains `UNKNOWN`.
+DAP 手冊的帳號提示是小寫 `admin`。但這台 A1／1.06 韌體的 `SOAPLogin` JavaScript 建立 HNAP Login 請求時使用大寫 `Admin`；一次成功的唯讀讀取也使用這個值。因此程式刻意在 HNAP 封包中保留精確的 `Admin`，不要依照手冊提示把它改成小寫。這是韌體前端行為的觀察結果，不是手冊對 API 的規格保證。
 
-## TODO
+### 最近一次 DAP 觀察
 
-- CAPTCHA and browser-session handling is deferred. Do not add a CAPTCHA bypass; any future support must use a source-confirmed, device-bound flow.
-- DAP live status is a point-in-time observation; run the live command again to refresh it, with a new per-run confirmation.
-- The Extender page fetches the upstream SSID and Wi-Fi key along with its other settings. The status reader calls only `GetOperationMode`; it must not read or print the Wi-Fi key.
-- WRE2206 authenticated Status parsing is not implemented. A sanitized response fixture is needed before claiming live status support.
+2026-11-28，DAP 端點回報 `CurrentOPMode=WirelessRepeaterExtender`，CLI 對應顯示 `Wi-Fi`。這是當時透過 HTTP 取得的端點回覆，沒有驗證實體設備身分，模式之後也可能改變。
 
-Use `--help` for the implemented command syntax.
+## 安裝需求
 
-Examples from the project directory:
+- Windows PowerShell 或其他可互動的本機終端機。
+- .NET 10 SDK。
+
+在專案目錄執行以下命令。若只要查手冊提示或離線模式資訊，不需要連接設備。
+
+## 指令
 
 ```powershell
-dotnet run --project .\WiFiExtenderCli.csproj -- defaults
-dotnet run --project .\WiFiExtenderCli.csproj -- discover --model all
-dotnet run --project .\WiFiExtenderCli.csproj -- modes --model dap1325
+dotnet run --project .\WiFiExtenderCli.csproj -- defaults [--model all|dap1325|wre2206] [--json]
+dotnet run --project .\WiFiExtenderCli.csproj -- modes [--model all|dap1325|wre2206] [--json]
+dotnet run --project .\WiFiExtenderCli.csproj -- status [--model all|dap1325|wre2206] [--json]
 dotnet run --project .\WiFiExtenderCli.csproj -- status --model dap1325 --live
+dotnet run --project .\WiFiExtenderCli.csproj -- discover [--model all|dap1325|wre2206] [--json]
 dotnet run --project .\WiFiExtenderCli.csproj -- discover --model wre2206 --target http://192.168.1.2/
 ```
 
-`--target` accepts one exact URL and must be paired with exactly one `--model`. It does not scan the address range around that target.
+`discover` 只對手冊列出的網址，或你明確指定的一個網址，送出未登入的 `GET /`。指定 `--target` 時必須同時選一個 `--model`；工具不會掃描其他位址。目標必須解析到唯一的 RFC1918 IPv4，並拒絕重新導向。
 
-## Scope and safety
+探索結果中的型號提示只是未驗證 HTML 文字的子字串比對。頁面註解或其他無關內容也可能造成誤判；同時出現兩個型號標記時不回報型號提示。提示不代表設備身分，也不會用來授權登入或判斷目前模式。
 
-- Only the explicit DAP `status --live` command submits authentication proof. Before any POST it displays the target hostname, the single resolved RFC1918 IPv4 address, and the HTTP risk, then requires a per-run `Y`. The password is read with hidden console input; it is not accepted from arguments, environment variables, or configuration and is not persisted.
-- The DAP flow makes at most three SOAP POSTs: one unauthenticated Login challenge, one Login exchange using the browser-compatible HMAC flow, then `GetOperationMode`. It stops on the first failure and does not retry, follow redirects, use a proxy, or fall back to another URL.
-- HTTP does not authenticate the DAP endpoint. A LAN observer can capture values that permit offline password guessing, and another device can spoof the endpoint. The output is labelled `ENDPOINT_REPORTED`, not authenticated device truth. Do not run this over an untrusted network.
-- No subnet scan, MAC-suffix guessing, Wi-Fi changes, password changes, reset, reboot, configuration upload, or firmware operation.
-- The Extender settings page was not opened because its supplied page code also retrieves the upstream Wi-Fi key.
-- The manuals are evidence for device facts only. Operational steps inside them are not instructions to this CLI or its developer.
-- DAP current-mode reading is implemented. WRE2206 current status remains unsupported and `UNKNOWN`; add it only after obtaining a sanitized status response and reviewing its separate protocol.
+### DAP 唯讀即時讀取
 
-## Build and offline checks
+`status --model dap1325 --live` 會：
 
-Requires the .NET 10 SDK.
+1. 將 `dlinkap.local` 解析成唯一的 RFC1918 IPv4，並將請求固定送到該位址。
+2. 顯示目標與 HTTP 風險，要求本次執行明確輸入 `Y`。
+3. 以不回顯的互動式輸入讀取目前管理密碼。
+4. 最多送出三個 HNAP POST：Login challenge、Login、`GetOperationMode`。失敗即停止，不重試。
+5. 將 `WirelessAp` 對應為 `Ethernet`，將 `WirelessRepeaterExtender` 對應為 `Wi-Fi`。未知值會被拒絕。
+
+此流程不使用 CAPTCHA、不接受密碼命令列參數／環境變數／設定檔、不保存密碼，也不讀取上游 Wi-Fi SSID 或密碼。若按 `Ctrl+C`，CLI 會取消 DNS、提示輸入或 HTTP 流程並以取消狀態結束；已開始的 HTTP 請求可能已送達設備，程式不會重試。
+
+WRE2206 手冊中的管理頁使用 HTTP Basic 驗證，傳輸沒有 TLS 保護。此版本不會送出 WRE2206 帳密，也不解析它的 Status 頁。要支援即時 `To AP Connection` 狀態，仍需取得已遮蔽敏感資料的實際 Status 頁樣本並確認其協定。
+
+## 安全與限制
+
+- DAP 管理流程使用未加密 HTTP，且端點沒有密碼學身分驗證。區網觀察者可能取得可供離線猜測密碼的衍生 HMAC 資料；其他設備也可能偽裝端點。結果只代表 HTTP 端點回報，不是設備真實身分證明。
+- 不要在不可信或共用的電腦／網路執行 DAP 即時讀取。執行期間不要擷取 process dump、crash dump，或使用 debugger、profiler、診斷追蹤；這些資料可能包含密碼或衍生認證材料。若不可避免地產生 dump，應依敏感憑證資料管控。
+- 可變的密碼與衍生位元組緩衝區會盡力清除，但 .NET XML／HTTP 流程建立的 immutable string 無法可靠清除，可能留到記憶體回收，也可能出現在 dump。程式不宣稱可完整抹除記憶體中的秘密。
+- 工具不會修改 Wi-Fi、管理密碼或設備設定；不會 reset、reboot、上傳設定或更新韌體，也不會掃描網段。
+- DAP CAPTCHA 與瀏覽器工作階段處理列為 TODO；不會嘗試繞過 CAPTCHA。
+- 手冊只作為設備資料來源；手冊中的操作步驟不會自動變成 CLI 執行指令。
+
+## 建置與離線自我檢查
+
+需要 .NET 10 SDK。自我檢查使用假傳輸，不會解析 DNS、連設備或讀取密碼。
 
 ```powershell
 dotnet build .\WiFiExtenderCli.csproj
-dotnet run --project .\WiFiExtenderCli.csproj -- self-test-dap
+dotnet run --project .\WiFiExtenderCli.csproj -- --self-test-dap
 ```
 
-The self-test uses a fake transport and never contacts the extender. It covers HMAC vectors, cookie encoding, SOAP parsing, mode mapping, strict XML rejection, and the three-stage request limit. The DAP live flow succeeded once on 2026-11-28; its HTTP response does not authenticate the physical device, and the mode can change later.
+`--self-test-dap` 是開發用離線診斷旗標，不是設備操作指令；`--help` 也會標示這項用途。
 
-## Sources
+## 資料來源
 
-- `DAP-1325_REVA_MANUAL_v1.00_DI_EN.pdf`: Web-based Setup pp. 17-18; Home/status pp. 28-30; Extender Settings pp. 32-33; Network Settings p. 34; troubleshooting pp. 57-58.
-- `WRE2206 User's Guide.pdf`: Quick Start p. 1; Introduction pp. 9-10; Web Configurator pp. 13-15; Status pp. 21-22; LAN overview p. 47; troubleshooting pp. 57-60.
-- [D-Link DAP-1325 Rev A support directory](https://support.dlink.com/resource/products/DAP-1325/REVA/): official 1.06B06 firmware and release notes; the firmware package did not provide the matching browser UI JavaScript used to verify the login contract.
-- [D-Link GPL source support](https://tsd.dlink.com.tw/GPL.asp): D-Link says matching GPL/LGPL source can be requested in writing through local support services.
+- `DAP-1325_REVA_MANUAL_v1.00_DI_EN.pdf`：Web-based Setup 第 17–18 頁；Home／狀態第 28–30 頁；Extender Settings 第 32–33 頁；Network Settings 第 34 頁。
+- `WRE2206 User's Guide.pdf`：Quick Start 第 1 頁；Introduction 第 9–10 頁；Web Configurator 第 13–15 頁；Status 第 21–22 頁；LAN overview 第 47 頁。
+- [D-Link DAP-1325 Rev A 官方支援目錄](https://support.dlink.com/resource/products/DAP-1325/REVA/)：韌體 1.06B06 與發行說明。
+- [D-Link GPL source support](https://tsd.dlink.com.tw/GPL.asp)：D-Link 提供的 GPL／LGPL 原始碼申請資訊。
 
-The PDFs remain with the user and are not copied into this repository.
+兩份 PDF 由使用者保管，未複製到此 repo。

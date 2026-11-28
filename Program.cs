@@ -30,6 +30,17 @@ internal static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        if (args.Length > 0 && args[0].Equals("--self-test-dap", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args.Length != 1)
+            {
+                Console.Error.WriteLine("Argument error: --self-test-dap does not accept other options.");
+                return 2;
+            }
+
+            return await DLinkHnapStatusOfflineTests.RunAsync();
+        }
+
         if (args.Length == 0 || args.Any(IsHelp))
         {
             PrintUsage();
@@ -58,16 +69,42 @@ internal static class Program
             return 2;
         }
 
-        return command switch
+        using var commandCancellation = new CancellationTokenSource();
+        ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>
         {
-            "defaults" => ShowDefaults(selected, options.ContainsKey("--json")),
-            "modes" => ShowModes(selected, options.ContainsKey("--json")),
-            "status" when options.ContainsKey("--live") => await ShowLiveDapStatusAsync(modelOption, options),
-            "status" => ShowModes(selected, options.ContainsKey("--json")),
-            "discover" => await DiscoverAsync(selected, options, options.ContainsKey("--json")),
-            "self-test-dap" => await DLinkHnapStatusOfflineTests.RunAsync(),
-            _ => UnknownCommand(command)
+            eventArgs.Cancel = true;
+            commandCancellation.Cancel();
         };
+        Console.CancelKeyPress += cancelHandler;
+        try
+        {
+            return command switch
+            {
+                "defaults" => ShowDefaults(selected, options.ContainsKey("--json")),
+                "modes" => ShowModes(selected, options.ContainsKey("--json")),
+                "status" when options.ContainsKey("--live") => await ShowLiveDapStatusAsync(
+                    modelOption,
+                    options,
+                    commandCancellation.Token),
+                "status" => ShowModes(selected, options.ContainsKey("--json")),
+                "discover" => await DiscoverAsync(
+                    selected,
+                    options,
+                    options.ContainsKey("--json"),
+                    commandCancellation.Token),
+                _ => UnknownCommand(command)
+            };
+        }
+        catch (OperationCanceledException) when (commandCancellation.IsCancellationRequested)
+        {
+            Console.Error.WriteLine(
+                "Cancelled. An HTTP request that had already started may have reached the endpoint; no request is retried.");
+            return 130;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= cancelHandler;
+        }
     }
 
     private static bool IsHelp(string value) => value is "-h" or "--help" or "help";
@@ -134,7 +171,8 @@ internal static class Program
 
     private static async Task<int> ShowLiveDapStatusAsync(
         string modelOption,
-        IReadOnlyDictionary<string, string> options)
+        IReadOnlyDictionary<string, string> options,
+        CancellationToken cancellationToken)
     {
         if (!string.Equals(modelOption, "dap1325", StringComparison.OrdinalIgnoreCase) ||
             !options.ContainsKey("--model"))
@@ -158,7 +196,7 @@ internal static class Program
         IPAddress address;
         try
         {
-            address = await DLinkHnapStatus.ResolveTargetAsync(CancellationToken.None);
+            address = await DLinkHnapStatus.ResolveTargetAsync(cancellationToken);
         }
         catch (DapStatusException exception)
         {
@@ -172,26 +210,40 @@ internal static class Program
         Console.WriteLine("  HTTP warning: no peer authentication; captured derived HMAC values permit offline password guessing; a LAN attacker can spoof the endpoint.");
         Console.WriteLine("  The result will be endpoint-reported, not proof of device authenticity.");
         Console.WriteLine("  CAPTCHA is not supported; any CAPTCHA requirement stops the flow.");
-        Console.WriteLine("  Memory note: mutable password/derived buffers are cleared best-effort, but immutable managed strings used by XML/HTTP may remain until reclaimed.");
-        Console.Write("Continue for this run only? Type Y and press Enter: ");
-        var confirmation = Console.ReadLine();
-        if (!string.Equals(confirmation, "Y", StringComparison.OrdinalIgnoreCase))
-        {
-            Console.WriteLine("Stopped before password entry or any HTTP POST.");
-            return 1;
-        }
+        Console.WriteLine("  Memory warning: mutable password/derived buffers are cleared best-effort only; immutable strings may remain, and process/crash dumps, debuggers, profilers, or diagnostic tracing can capture password or derived authentication material.");
+        Console.WriteLine("  Do not run a live read on an untrusted/shared machine or collect dumps/diagnostics during it.");
 
+        char[]? confirmationChars = null;
         char[]? passwordChars = null;
         byte[]? passwordUtf8 = null;
         try
         {
-            passwordChars = ReadHiddenPassword();
+            confirmationChars = await ReadConsoleCharsAsync(
+                "Continue for this run only? Type Y and press Enter: ",
+                hidden: false,
+                maximumLength: 1,
+                cancellationToken);
+            var confirmed = confirmationChars.Length == 1 &&
+                            (confirmationChars[0] == 'Y' || confirmationChars[0] == 'y');
+            if (!confirmed)
+            {
+                Console.WriteLine("Stopped before password entry or any HTTP POST.");
+                return 1;
+            }
+
+            Array.Clear(confirmationChars);
+            confirmationChars = null;
+            passwordChars = await ReadConsoleCharsAsync(
+                "Administrator password (hidden): ",
+                hidden: true,
+                maximumLength: 1024,
+                cancellationToken);
             passwordUtf8 = DLinkHnapStatus.EncodePassword(passwordChars);
             using IDapHnapTransport transport = new DapHnapHttpTransport(address);
             var result = await DLinkHnapStatus.ReadModeAsync(
                 transport,
                 passwordUtf8,
-                CancellationToken.None);
+                cancellationToken);
             passwordUtf8 = null; // ReadModeAsync cleared the owned buffer.
 
             Console.WriteLine("D-Link DAP-1325 Rev A");
@@ -208,11 +260,16 @@ internal static class Program
         }
         catch (InvalidOperationException)
         {
-            Console.Error.WriteLine("DAP live status stopped: a hidden interactive console password could not be read.");
+            Console.Error.WriteLine("DAP live status stopped: interactive console input was unavailable, cancelled, or too long.");
             return 1;
         }
         finally
         {
+            if (confirmationChars is not null)
+            {
+                Array.Clear(confirmationChars);
+            }
+
             if (passwordChars is not null)
             {
                 Array.Clear(passwordChars);
@@ -225,20 +282,31 @@ internal static class Program
         }
     }
 
-    private static char[] ReadHiddenPassword()
+    private static async Task<char[]> ReadConsoleCharsAsync(
+        string prompt,
+        bool hidden,
+        int maximumLength,
+        CancellationToken cancellationToken)
     {
-        if (Console.IsInputRedirected)
+        if (Console.IsInputRedirected || Console.IsOutputRedirected)
         {
-            throw new InvalidOperationException("Redirected password input is not allowed.");
+            throw new InvalidOperationException("Interactive input requires a real console.");
         }
 
-        Console.Write("Administrator password (hidden): ");
-        var buffer = new char[1024];
+        Console.Write(prompt);
+        var buffer = new char[maximumLength];
         var length = 0;
         try
         {
             while (true)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!Console.KeyAvailable)
+                {
+                    await Task.Delay(50, cancellationToken);
+                    continue;
+                }
+
                 var key = Console.ReadKey(intercept: true);
                 if (key.Key == ConsoleKey.Enter)
                 {
@@ -256,19 +324,18 @@ internal static class Program
                     continue;
                 }
 
-                if (key.Key == ConsoleKey.Escape)
-                {
-                    throw new InvalidOperationException("Password entry cancelled.");
-                }
-
                 if (!char.IsControl(key.KeyChar))
                 {
                     if (length >= buffer.Length)
                     {
-                        throw new InvalidOperationException("Password is too long.");
+                        throw new InvalidOperationException("Interactive input is too long.");
                     }
 
                     buffer[length++] = key.KeyChar;
+                    if (!hidden)
+                    {
+                        Console.Write(key.KeyChar);
+                    }
                 }
             }
         }
@@ -281,7 +348,8 @@ internal static class Program
     private static async Task<int> DiscoverAsync(
         IReadOnlyList<DeviceProfile> selected,
         IReadOnlyDictionary<string, string> options,
-        bool json)
+        bool json,
+        CancellationToken cancellationToken)
     {
         if (options.ContainsKey("--target") && selected.Count != 1)
         {
@@ -296,7 +364,7 @@ internal static class Program
         var results = new List<ProbeResult>(targets.Count);
         foreach (var target in targets)
         {
-            results.Add(await ProbeAsync(target));
+            results.Add(await ProbeAsync(target, cancellationToken));
         }
 
         if (json)
@@ -311,7 +379,8 @@ internal static class Program
                 Console.WriteLine($"  URL: {result.Url}");
                 Console.WriteLine($"  Resolved IPv4: {result.ResolvedAddress ?? "UNKNOWN"}");
                 Console.WriteLine($"  Result: {result.Result}");
-                Console.WriteLine($"  Identified model: {result.IdentifiedModel ?? "UNKNOWN"}");
+                Console.WriteLine($"  Model hint (unauthenticated heuristic): {result.ModelHint ?? "NONE"}");
+                Console.WriteLine($"  Model hint assessment: {result.ModelHintAssessment}");
                 if (result.Note is not null)
                 {
                     Console.WriteLine($"  Note: {result.Note}");
@@ -322,11 +391,13 @@ internal static class Program
         return 0;
     }
 
-    private static async Task<ProbeResult> ProbeAsync(DiscoveryTarget target)
+    private static async Task<ProbeResult> ProbeAsync(
+        DiscoveryTarget target,
+        CancellationToken cancellationToken)
     {
         if (!TryParseTarget(target.Url, out var targetUri, out var parseError))
         {
-            return new(target.Device.DisplayName, target.Url, null, "REJECTED", null, parseError);
+            return new(target.Device.DisplayName, target.Url, null, "REJECTED", null, "NO_HINT", parseError);
         }
 
         var hostname = targetUri!.DnsSafeHost;
@@ -337,12 +408,13 @@ internal static class Program
         }
         else
         {
-            using var resolveTimeout = new CancellationTokenSource(RequestTimeout);
+            using var resolveTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            resolveTimeout.CancelAfter(RequestTimeout);
             try
             {
                 var addresses = await Dns.GetHostAddressesAsync(hostname).WaitAsync(resolveTimeout.Token);
                 var privateAddresses = addresses
-                    .Where(IsAllowedPrivateIpv4)
+                    .Where(NetworkAddressPolicy.IsAllowedPrivateIpv4)
                     .Distinct()
                     .ToArray();
                 if (privateAddresses.Length != 1)
@@ -353,24 +425,25 @@ internal static class Program
                         null,
                         privateAddresses.Length == 0 ? "NO_PRIVATE_IPV4" : "AMBIGUOUS_IPV4",
                         null,
+                        "NO_HINT",
                         "The hostname must resolve once to exactly one RFC1918 IPv4 address.");
                 }
 
                 address = privateAddresses[0];
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return new(target.Device.DisplayName, target.Url, null, "DNS_TIMEOUT", null, "Name resolution exceeded the short timeout.");
+                return new(target.Device.DisplayName, target.Url, null, "DNS_TIMEOUT", null, "NO_HINT", "Name resolution exceeded the short timeout.");
             }
             catch (SocketException)
             {
-                return new(target.Device.DisplayName, target.Url, null, "DNS_FAILED", null, "The documented hostname did not resolve.");
+                return new(target.Device.DisplayName, target.Url, null, "DNS_FAILED", null, "NO_HINT", "The documented hostname did not resolve.");
             }
         }
 
-        if (!IsAllowedPrivateIpv4(address))
+        if (!NetworkAddressPolicy.IsAllowedPrivateIpv4(address))
         {
-            return new(target.Device.DisplayName, target.Url, address?.ToString(), "REJECTED", null, "Only RFC1918 IPv4 targets are allowed.");
+            return new(target.Device.DisplayName, target.Url, address?.ToString(), "REJECTED", null, "NO_HINT", "Only RFC1918 IPv4 targets are allowed.");
         }
 
         var pinnedUri = new UriBuilder(targetUri)
@@ -391,7 +464,8 @@ internal static class Program
         using var request = new HttpRequestMessage(HttpMethod.Get, pinnedUri);
         var hostHeader = targetUri.IsDefaultPort ? targetUri.DnsSafeHost : $"{targetUri.DnsSafeHost}:{targetUri.Port}";
         request.Headers.Host = hostHeader;
-        using var requestTimeout = new CancellationTokenSource(RequestTimeout);
+        using var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        requestTimeout.CancelAfter(RequestTimeout);
 
         try
         {
@@ -404,18 +478,18 @@ internal static class Program
                 _ => $"HTTP_{(int)response.StatusCode}"
             };
 
-            string? identifiedModel = null;
+            (string? Name, string Assessment) modelHint = (null, "NO_HINT");
             if (response.IsSuccessStatusCode && IsHtml(response.Content.Headers.ContentType?.MediaType))
             {
                 var (body, tooLarge) = await ReadBoundedAsync(response.Content, MaximumResponseBytes, requestTimeout.Token);
                 if (tooLarge)
                 {
-                    return new(target.Device.DisplayName, target.Url, address.ToString(), "RESPONSE_TOO_LARGE", null, null);
+                    return new(target.Device.DisplayName, target.Url, address.ToString(), "RESPONSE_TOO_LARGE", null, "NO_HINT", null);
                 }
 
                 if (body is not null)
                 {
-                    identifiedModel = IdentifyModel(body);
+                    modelHint = IdentifyModelHint(body);
                 }
             }
 
@@ -424,16 +498,17 @@ internal static class Program
                 target.Url,
                 address.ToString(),
                 result,
-                identifiedModel,
-                "Reachability only; this response does not authenticate the device or reveal its current mode.");
+                modelHint.Name,
+                modelHint.Assessment,
+                "Reachability only. A model hint is an unauthenticated substring heuristic, not authentication; incidental text or comments can produce it. This response does not reveal the current mode.");
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new(target.Device.DisplayName, target.Url, address.ToString(), "HTTP_TIMEOUT", null, "The request exceeded the short timeout.");
+            return new(target.Device.DisplayName, target.Url, address.ToString(), "HTTP_TIMEOUT", null, "NO_HINT", "The request exceeded the short timeout.");
         }
         catch (HttpRequestException)
         {
-            return new(target.Device.DisplayName, target.Url, address.ToString(), "HTTP_FAILED", null, "No safe HTTP response was obtained.");
+            return new(target.Device.DisplayName, target.Url, address.ToString(), "HTTP_FAILED", null, "NO_HINT", "No safe HTTP response was obtained.");
         }
     }
 
@@ -455,19 +530,6 @@ internal static class Program
         uri = parsed;
         error = string.Empty;
         return true;
-    }
-
-    private static bool IsAllowedPrivateIpv4(IPAddress? address)
-    {
-        if (address is null || address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(address))
-        {
-            return false;
-        }
-
-        var bytes = address.GetAddressBytes();
-        return bytes[0] == 10 ||
-               (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) ||
-               (bytes[0] == 192 && bytes[1] == 168);
     }
 
     private static bool IsHtml(string? contentType) =>
@@ -521,19 +583,26 @@ internal static class Program
         }
     }
 
-    private static string? IdentifyModel(string body)
+    internal static (string? Name, string Assessment) IdentifyModelHint(string body)
     {
-        if (body.Contains("DAP-1325", StringComparison.OrdinalIgnoreCase))
+        var hasDap = body.Contains("DAP-1325", StringComparison.OrdinalIgnoreCase);
+        var hasWre = body.Contains("WRE2206", StringComparison.OrdinalIgnoreCase);
+        if (hasDap && hasWre)
         {
-            return "D-Link DAP-1325";
+            return (null, "AMBIGUOUS_MARKERS");
         }
 
-        if (body.Contains("WRE2206", StringComparison.OrdinalIgnoreCase))
+        if (!hasDap && !hasWre)
         {
-            return "ZyXEL WRE2206";
+            return (null, "NO_HINT");
         }
 
-        return null;
+        if (hasDap)
+        {
+            return ("D-Link DAP-1325", "UNAUTHENTICATED_HEURISTIC_ONLY");
+        }
+
+        return ("ZyXEL WRE2206", "UNAUTHENTICATED_HEURISTIC_ONLY");
     }
 
     private static IReadOnlyList<DeviceProfile>? SelectDevices(string model) => model.ToLowerInvariant() switch
@@ -596,10 +665,12 @@ internal static class Program
         Console.WriteLine("  wifi-extender-cli status   [--model all|dap1325|wre2206] [--json]");
         Console.WriteLine("  wifi-extender-cli status   --model dap1325 --live");
         Console.WriteLine("  wifi-extender-cli discover [--model all|dap1325|wre2206] [--target http://host-or-private-ip/] [--json]");
+        Console.WriteLine("  wifi-extender-cli --self-test-dap");
         Console.WriteLine();
         Console.WriteLine("Discovery probes only documented targets (or one exact target you provide) with unauthenticated GET /.");
         Console.WriteLine("It refuses redirects, non-HTTP targets, non-RFC1918 IPv4, and ambiguous host resolution.");
         Console.WriteLine("Without --live, current status remains UNKNOWN. DAP live status is opt-in and endpoint-reported over unauthenticated HTTP.");
+        Console.WriteLine("--self-test-dap is a developer-only offline diagnostic; it performs no DNS or HTTP and needs no password.");
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -620,6 +691,7 @@ internal static class Program
         string Url,
         string? ResolvedAddress,
         string Result,
-        string? IdentifiedModel,
+        string? ModelHint,
+        string ModelHintAssessment,
         string? Note);
 }

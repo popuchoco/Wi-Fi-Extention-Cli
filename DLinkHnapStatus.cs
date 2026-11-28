@@ -43,26 +43,13 @@ internal static class DLinkHnapStatus
             .Where(address => address.AddressFamily == AddressFamily.InterNetwork)
             .Distinct()
             .ToArray();
-        if (ipv4.Length != 1 || !IsRfc1918(ipv4[0]))
+        if (ipv4.Length != 1 || !NetworkAddressPolicy.IsAllowedPrivateIpv4(ipv4[0]))
         {
             throw new DapStatusException(
                 "dlinkap.local must resolve to exactly one RFC1918 IPv4 address.");
         }
 
         return ipv4[0];
-    }
-
-    internal static bool IsRfc1918(IPAddress address)
-    {
-        if (address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(address))
-        {
-            return false;
-        }
-
-        var bytes = address.GetAddressBytes();
-        return bytes[0] == 10 ||
-               (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) ||
-               (bytes[0] == 192 && bytes[1] == 168);
     }
 
     internal static byte[] EncodePassword(char[] password)
@@ -109,6 +96,7 @@ internal static class DLinkHnapStatus
                     privateKeyAscii: null,
                     sessionCookie: null,
                     flowTimeout.Token);
+                flowTimeout.Token.ThrowIfCancellationRequested();
                 challenge = ParseLoginResponse(challengeXml, requireChallengeFields: true);
             }
             catch (DapStatusException exception)
@@ -134,6 +122,7 @@ internal static class DLinkHnapStatus
                     privateKeyAscii,
                     challenge.Cookie,
                     flowTimeout.Token);
+                flowTimeout.Token.ThrowIfCancellationRequested();
                 _ = ParseLoginResponse(loginXml, requireChallengeFields: false);
             }
             catch (DapStatusException exception)
@@ -151,6 +140,7 @@ internal static class DLinkHnapStatus
                     privateKeyAscii,
                     challenge.Cookie,
                     flowTimeout.Token);
+                flowTimeout.Token.ThrowIfCancellationRequested();
                 return ParseOperationModeResponse(modeXml);
             }
             catch (DapStatusException exception)
@@ -296,6 +286,8 @@ internal static class DLinkHnapStatus
         {
             writer.WriteStartElement("Login", HnapNamespace);
             WriteFullElementString(writer, "Action", action);
+            // The manual's account hint is lowercase "admin"; the observed A1/1.06 firmware
+            // JavaScript sends the HNAP wire value with this exact "Admin" casing.
             WriteFullElementString(writer, "Username", "Admin");
             WriteFullElementString(writer, "LoginPassword", loginPassword);
             WriteFullElementString(writer, "Captcha", string.Empty);
@@ -453,7 +445,7 @@ internal sealed class DapHnapHttpTransport : IDapHnapTransport
 
     internal DapHnapHttpTransport(IPAddress address)
     {
-        if (!DLinkHnapStatus.IsRfc1918(address))
+        if (!NetworkAddressPolicy.IsAllowedPrivateIpv4(address))
         {
             throw new ArgumentOutOfRangeException(nameof(address));
         }

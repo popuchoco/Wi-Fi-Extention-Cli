@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Xml.Linq;
 
@@ -35,6 +36,8 @@ internal static class DLinkHnapStatusOfflineTests
             ("HNAP auth JS seconds modulo and action formatting", TestHnapAuthHeaderAsync),
             ("JavaScript cookie encoding", TestCookieEncodingAsync),
             ("exact SOAP envelope namespaces", TestEnvelopeNamespacesAsync),
+            ("shared RFC1918 IPv4 boundaries", TestNetworkAddressPolicyAsync),
+            ("discovery model hints remain unauthenticated heuristics", TestModelHintsAsync),
             ("login response parsing", TestLoginResponseAsync),
             ("known mode mappings", TestKnownModesAsync),
             ("malformed XML rejected", () => ExpectParseFailureAsync("<broken", false)),
@@ -49,7 +52,10 @@ internal static class DLinkHnapStatusOfflineTests
             ("successful stage order and three-call cap", TestStageOrderAsync),
             ("first HTTP failure stops without retry", () => TestFailureStopsAsync(1)),
             ("second HTTP failure stops without retry", () => TestFailureStopsAsync(2)),
-            ("third HTTP failure stops without retry", () => TestFailureStopsAsync(3))
+            ("third HTTP failure stops without retry", () => TestFailureStopsAsync(3)),
+            ("cancellation after challenge stops before authentication", () => TestCancellationStopsAsync(1)),
+            ("cancellation after authentication stops before mode request", () => TestCancellationStopsAsync(2)),
+            ("cancellation after mode response remains cancelled", () => TestCancellationStopsAsync(3))
         };
 
         var failures = 0;
@@ -175,6 +181,70 @@ internal static class DLinkHnapStatusOfflineTests
         return Task.CompletedTask;
     }
 
+    private static Task TestNetworkAddressPolicyAsync()
+    {
+        var allowed = new[]
+        {
+            "10.0.0.0",
+            "10.255.255.255",
+            "172.16.0.0",
+            "172.31.255.255",
+            "192.168.0.0",
+            "192.168.255.255"
+        };
+        foreach (var value in allowed)
+        {
+            True(NetworkAddressPolicy.IsAllowedPrivateIpv4(IPAddress.Parse(value)), $"RFC1918 allowed: {value}");
+        }
+
+        var rejected = new[]
+        {
+            "9.255.255.255",
+            "11.0.0.0",
+            "127.0.0.1",
+            "169.254.1.1",
+            "172.15.255.255",
+            "172.32.0.0",
+            "192.167.255.255",
+            "192.169.0.0",
+            "100.64.0.1",
+            "8.8.8.8",
+            "::1",
+            "::ffff:192.168.1.1"
+        };
+        foreach (var value in rejected)
+        {
+            True(!NetworkAddressPolicy.IsAllowedPrivateIpv4(IPAddress.Parse(value)), $"address rejected: {value}");
+        }
+
+        True(!NetworkAddressPolicy.IsAllowedPrivateIpv4(null), "null address rejected");
+        return Task.CompletedTask;
+    }
+
+    private static Task TestModelHintsAsync()
+    {
+        var noHint = Program.IdentifyModelHint("ordinary page");
+        Equal<string?>(null, noHint.Name, "no marker name");
+        Equal("NO_HINT", noHint.Assessment, "no marker assessment");
+
+        var dapHint = Program.IdentifyModelHint("DAP-1325");
+        Equal("D-Link DAP-1325", dapHint.Name, "DAP marker name");
+        Equal("UNAUTHENTICATED_HEURISTIC_ONLY", dapHint.Assessment, "DAP marker assessment");
+
+        var wreHint = Program.IdentifyModelHint("WRE2206");
+        Equal("ZyXEL WRE2206", wreHint.Name, "WRE marker name");
+        Equal("UNAUTHENTICATED_HEURISTIC_ONLY", wreHint.Assessment, "WRE marker assessment");
+
+        var ambiguous = Program.IdentifyModelHint("DAP-1325 and WRE2206");
+        Equal<string?>(null, ambiguous.Name, "ambiguous marker name");
+        Equal("AMBIGUOUS_MARKERS", ambiguous.Assessment, "ambiguous marker assessment");
+
+        var incidental = Program.IdentifyModelHint("<!-- incidental DAP-1325 documentation comment -->");
+        Equal("D-Link DAP-1325", incidental.Name, "incidental marker name");
+        Equal("UNAUTHENTICATED_HEURISTIC_ONLY", incidental.Assessment, "incidental marker remains heuristic only");
+        return Task.CompletedTask;
+    }
+
     private static Task TestLoginResponseAsync()
     {
         var parsed = DLinkHnapStatus.ParseLoginResponse(ChallengeResponse.ToArray(), true);
@@ -291,6 +361,22 @@ internal static class DLinkHnapStatusOfflineTests
         True(!exception.Message.Contains("cookie value", StringComparison.Ordinal), "diagnostic omits cookie");
     }
 
+    private static async Task TestCancellationStopsAsync(int cancelAfterCall)
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var transport = new FakeTransport(
+            [ChallengeResponse.ToArray(), LoginResponse.ToArray(), ModeResponse("OK", "WirelessAp")],
+            cancelAfterCall: cancelAfterCall,
+            cancellationSource: cancellation);
+        var password = Encoding.UTF8.GetBytes("test-password");
+
+        await ExpectCancellationAsync(() =>
+            DLinkHnapStatus.ReadModeAsync(transport, password, cancellation.Token));
+
+        Equal(cancelAfterCall, transport.CallCount, $"no POST after cancellation at stage {cancelAfterCall}");
+        True(password.All(value => value == 0), "password buffer cleared after cancellation");
+    }
+
     private static Task ExpectParseFailureAsync(string xml, bool login)
     {
         ExpectDapFailure(() =>
@@ -335,6 +421,20 @@ internal static class DLinkHnapStatusOfflineTests
         throw new InvalidOperationException("Expected DapStatusException.");
     }
 
+    private static async Task ExpectCancellationAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException("Expected OperationCanceledException.");
+    }
+
     private static string LoginXml(string result, bool duplicateResult = false) => $"""
         <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>
           <LoginResponse xmlns="http://purenetworks.com/HNAP1/"><LoginResult>{result}</LoginResult>{(duplicateResult ? "<LoginResult>OK</LoginResult>" : string.Empty)}<Challenge>c</Challenge><Cookie>u</Cookie><PublicKey>p</PublicKey></LoginResponse>
@@ -377,11 +477,19 @@ internal static class DLinkHnapStatusOfflineTests
     {
         private readonly Queue<byte[]> responses;
         private readonly int? failureCall;
+        private readonly int? cancelAfterCall;
+        private readonly CancellationTokenSource? cancellationSource;
 
-        internal FakeTransport(IEnumerable<byte[]> responses, int? failureCall = null)
+        internal FakeTransport(
+            IEnumerable<byte[]> responses,
+            int? failureCall = null,
+            int? cancelAfterCall = null,
+            CancellationTokenSource? cancellationSource = null)
         {
             this.responses = new Queue<byte[]>(responses);
             this.failureCall = failureCall;
+            this.cancelAfterCall = cancelAfterCall;
+            this.cancellationSource = cancellationSource;
         }
 
         internal List<DapHnapAction> Actions { get; } = [];
@@ -434,7 +542,13 @@ internal static class DLinkHnapStatusOfflineTests
                 throw new InvalidOperationException("No fake response remains.");
             }
 
-            return Task.FromResult(responses.Dequeue());
+            var response = responses.Dequeue();
+            if (cancelAfterCall == Actions.Count)
+            {
+                cancellationSource?.Cancel();
+            }
+
+            return Task.FromResult(response);
         }
 
         public void Dispose()
