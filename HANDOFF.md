@@ -141,3 +141,9 @@
 - 產出：README 記錄 2026-11-28 最近一次讀取結果；離線 build 0 警告/錯誤，自測 20/20。
 - 下一步／未完：執行獨立 verifier；檢查 GitHub 權限並完成已授權的 main 推送。WRE2206 live status 尚未實作/驗證，CAPTCHA 仍是 TODO。
 - 風險或坑：模式為 HTTP 端點回報，沒有密碼學方式驗證實體身份；`dlinkap.local` 位址由 `192.168.1.112` 變成 `192.168.1.117`，本次使用者已確認新位址。遠端推送可能受限於本 sandbox 沒有 GitHub 憑證。
+
+## 2026-11-28 14:42 | codex
+- 做了：使用者在已登入的 PowerShell 將 `main` 推送至 GitHub；我以 OpenSSL `git ls-remote` 確認 `origin/main` 為 `1d599f0913d4872effe8c69c4aa2ad6ea82f67e4`，與 push 輸出一致。
+- 產出：DAP-1325 唯讀模式讀取程式與離線自測已在 GitHub `main`；本機與遠端 commit SHA 相同。
+- 下一步／未完：WRE2206 即時狀態仍未實作或驗證；目前網路對手冊列出的 `zyxelsetup` 與 `192.168.1.2` 均不可達。待設備可達或取得遮蔽敏感欄位的 Status 頁資料後，再定義安全讀取流程。DAP CAPTCHA 仍列為 TODO。
+- 風險或坑：WRE2206 手冊記載的 HTTP Basic 驗證不保護傳輸內容；不得把手冊預設密碼當成目前密碼，也不得宣稱未讀取的當前模式。DAP 結果仍是未驗證身分的 HTTP 端點回報。
