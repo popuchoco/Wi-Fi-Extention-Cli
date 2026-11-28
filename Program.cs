@@ -17,7 +17,7 @@ internal static class Program
             "(blank at factory defaults)",
             ["http://dlinkap.local/", "http://192.168.0.50/"],
             ["Ethernet uplink", "Wi-Fi uplink"],
-            "The manual describes the current selection under Settings > Extender > Existing Network. This CLI slice cannot read the authenticated value."),
+            "The manual describes the current selection under Settings > Extender > Existing Network. Use 'status --model dap1325 --live' for an opt-in endpoint-reported read; this offline command does not access the device."),
         new(
             "wre2206",
             "ZyXEL WRE2206 V1.00",
@@ -44,6 +44,12 @@ internal static class Program
         }
 
         var command = args[0].ToLowerInvariant();
+        if (options.ContainsKey("--live") && command != "status")
+        {
+            Console.Error.WriteLine("Argument error: --live is only valid with the status command.");
+            return 2;
+        }
+
         var modelOption = options.GetValueOrDefault("--model", "all");
         var selected = SelectDevices(modelOption);
         if (selected is null)
@@ -55,8 +61,11 @@ internal static class Program
         return command switch
         {
             "defaults" => ShowDefaults(selected, options.ContainsKey("--json")),
-            "modes" or "status" => ShowModes(selected, options.ContainsKey("--json")),
+            "modes" => ShowModes(selected, options.ContainsKey("--json")),
+            "status" when options.ContainsKey("--live") => await ShowLiveDapStatusAsync(modelOption, options),
+            "status" => ShowModes(selected, options.ContainsKey("--json")),
             "discover" => await DiscoverAsync(selected, options, options.ContainsKey("--json")),
+            "self-test-dap" => await DLinkHnapStatusOfflineTests.RunAsync(),
             _ => UnknownCommand(command)
         };
     }
@@ -121,6 +130,152 @@ internal static class Program
         }
 
         return 0;
+    }
+
+    private static async Task<int> ShowLiveDapStatusAsync(
+        string modelOption,
+        IReadOnlyDictionary<string, string> options)
+    {
+        if (!string.Equals(modelOption, "dap1325", StringComparison.OrdinalIgnoreCase) ||
+            !options.ContainsKey("--model"))
+        {
+            Console.Error.WriteLine("Live status requires exactly: status --model dap1325 --live");
+            return 2;
+        }
+
+        if (options.ContainsKey("--json"))
+        {
+            Console.Error.WriteLine("Live status does not support --json because confirmation and a hidden password prompt are required.");
+            return 2;
+        }
+
+        if (options.ContainsKey("--target"))
+        {
+            Console.Error.WriteLine("Live DAP status uses only dlinkap.local; --target is not allowed.");
+            return 2;
+        }
+
+        IPAddress address;
+        try
+        {
+            address = await DLinkHnapStatus.ResolveTargetAsync(CancellationToken.None);
+        }
+        catch (DapStatusException exception)
+        {
+            Console.Error.WriteLine($"DAP live status stopped: {exception.Message}");
+            return 1;
+        }
+
+        Console.WriteLine("D-Link DAP-1325 Rev A live status (read-only)");
+        Console.WriteLine($"  Hostname: {DLinkHnapStatus.Hostname}");
+        Console.WriteLine($"  Pinned IPv4: {address}");
+        Console.WriteLine("  HTTP warning: no peer authentication; captured derived HMAC values permit offline password guessing; a LAN attacker can spoof the endpoint.");
+        Console.WriteLine("  The result will be endpoint-reported, not proof of device authenticity.");
+        Console.WriteLine("  CAPTCHA is not supported; any CAPTCHA requirement stops the flow.");
+        Console.WriteLine("  Memory note: mutable password/derived buffers are cleared best-effort, but immutable managed strings used by XML/HTTP may remain until reclaimed.");
+        Console.Write("Continue for this run only? Type Y and press Enter: ");
+        var confirmation = Console.ReadLine();
+        if (!string.Equals(confirmation, "Y", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("Stopped before password entry or any HTTP POST.");
+            return 1;
+        }
+
+        char[]? passwordChars = null;
+        byte[]? passwordUtf8 = null;
+        try
+        {
+            passwordChars = ReadHiddenPassword();
+            passwordUtf8 = DLinkHnapStatus.EncodePassword(passwordChars);
+            using IDapHnapTransport transport = new DapHnapHttpTransport(address);
+            var result = await DLinkHnapStatus.ReadModeAsync(
+                transport,
+                passwordUtf8,
+                CancellationToken.None);
+            passwordUtf8 = null; // ReadModeAsync cleared the owned buffer.
+
+            Console.WriteLine("D-Link DAP-1325 Rev A");
+            Console.WriteLine($"  Current mode: {result.DisplayMode}");
+            Console.WriteLine("  Current status: ENDPOINT_REPORTED");
+            Console.WriteLine($"  Endpoint-reported CurrentOPMode: {result.RawMode}");
+            Console.WriteLine("  Note: read from the pinned HTTP endpoint; device authenticity is not established.");
+            return 0;
+        }
+        catch (DapStatusException exception)
+        {
+            Console.Error.WriteLine($"DAP live status stopped: {exception.Message}");
+            return 1;
+        }
+        catch (InvalidOperationException)
+        {
+            Console.Error.WriteLine("DAP live status stopped: a hidden interactive console password could not be read.");
+            return 1;
+        }
+        finally
+        {
+            if (passwordChars is not null)
+            {
+                Array.Clear(passwordChars);
+            }
+
+            if (passwordUtf8 is not null)
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(passwordUtf8);
+            }
+        }
+    }
+
+    private static char[] ReadHiddenPassword()
+    {
+        if (Console.IsInputRedirected)
+        {
+            throw new InvalidOperationException("Redirected password input is not allowed.");
+        }
+
+        Console.Write("Administrator password (hidden): ");
+        var buffer = new char[1024];
+        var length = 0;
+        try
+        {
+            while (true)
+            {
+                var key = Console.ReadKey(intercept: true);
+                if (key.Key == ConsoleKey.Enter)
+                {
+                    Console.WriteLine();
+                    return buffer.AsSpan(0, length).ToArray();
+                }
+
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    if (length > 0)
+                    {
+                        buffer[--length] = '\0';
+                    }
+
+                    continue;
+                }
+
+                if (key.Key == ConsoleKey.Escape)
+                {
+                    throw new InvalidOperationException("Password entry cancelled.");
+                }
+
+                if (!char.IsControl(key.KeyChar))
+                {
+                    if (length >= buffer.Length)
+                    {
+                        throw new InvalidOperationException("Password is too long.");
+                    }
+
+                    buffer[length++] = key.KeyChar;
+                }
+            }
+        }
+        finally
+        {
+            Array.Clear(buffer);
+        }
     }
 
     private static async Task<int> DiscoverAsync(
@@ -396,7 +551,7 @@ internal static class Program
         for (var index = 0; index < args.Length; index++)
         {
             var key = args[index];
-            if (key == "--json")
+            if (key is "--json" or "--live")
             {
                 options[key] = "true";
                 continue;
@@ -433,17 +588,18 @@ internal static class Program
 
     private static void PrintUsage()
     {
-        Console.WriteLine("Wi-Fi Extender CLI (local, read-only discovery slice)");
+        Console.WriteLine("Wi-Fi Extender CLI (local, read-only)");
         Console.WriteLine();
         Console.WriteLine("Usage:");
         Console.WriteLine("  wifi-extender-cli defaults [--model all|dap1325|wre2206] [--json]");
         Console.WriteLine("  wifi-extender-cli modes    [--model all|dap1325|wre2206] [--json]");
         Console.WriteLine("  wifi-extender-cli status   [--model all|dap1325|wre2206] [--json]");
+        Console.WriteLine("  wifi-extender-cli status   --model dap1325 --live");
         Console.WriteLine("  wifi-extender-cli discover [--model all|dap1325|wre2206] [--target http://host-or-private-ip/] [--json]");
         Console.WriteLine();
         Console.WriteLine("Discovery probes only documented targets (or one exact target you provide) with unauthenticated GET /.");
         Console.WriteLine("It refuses redirects, non-HTTP targets, non-RFC1918 IPv4, and ambiguous host resolution.");
-        Console.WriteLine("Current live status reading is not enabled in this slice; UNKNOWN is intentional.");
+        Console.WriteLine("Without --live, current status remains UNKNOWN. DAP live status is opt-in and endpoint-reported over unauthenticated HTTP.");
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
