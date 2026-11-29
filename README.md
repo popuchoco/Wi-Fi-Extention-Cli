@@ -128,8 +128,6 @@ Offline self-tests use fixtures, fake DNS, and fake HTTP handlers. They do not c
 
 - `DAP-1325_REVA_MANUAL_v1.00_DI_EN.pdf`: Web-based Setup pp. 17–18; Home/status pp. 28–30; Extender Settings pp. 32–33; Network Settings p. 34.
 - `WRE2206 User's Guide.pdf`: Quick Start p. 1; Introduction pp. 9–10; Web Configurator pp. 13–15; Status pp. 21–22; LAN overview p. 47.
-- [Official D-Link DAP-1325 Rev A support page](https://support.dlink.com/resource/products/DAP-1325/REVA/): firmware 1.06B06 and release notes.
-- [D-Link GPL source support](https://tsd.dlink.com.tw/GPL.asp): source-code request information for GPL/LGPL components.
 
 The PDFs remain with the user and are not included in this repository.
 
