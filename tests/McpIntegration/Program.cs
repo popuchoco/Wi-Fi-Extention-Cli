@@ -52,7 +52,7 @@ try
     Contains(status, "schemaVersion", "normalized status schema version");
     Contains(status, "SIMULATION", "simulated evidence marker");
     Contains(status, "UNAVAILABLE", "partial-data scenario status");
-    ValidateObservation(status);
+    ValidateObservationJson(status);
 
     var topology = await CallJsonAsync(client, "wifi_get_topology", new Dictionary<string, object?>());
     Contains(topology, "gateway-lab-01", "simulated upstream relationship");
@@ -66,7 +66,7 @@ try
 
         foreach (var observation in topologyDocument.RootElement.EnumerateArray())
         {
-            ValidateObservation(observation);
+            ValidateObservationElement(observation);
         }
     }
 
@@ -123,13 +123,13 @@ static void Contains(string value, string expected, string label)
     }
 }
 
-static void ValidateObservation(string json)
+static void ValidateObservationJson(string json)
 {
     using var document = JsonDocument.Parse(json);
-    ValidateObservation(document.RootElement);
+    ValidateObservationElement(document.RootElement);
 }
 
-static void ValidateObservation(JsonElement observation)
+static void ValidateObservationElement(JsonElement observation)
 {
     if (observation.GetProperty("schemaVersion").GetString() != "1.0.0" ||
         !Guid.TryParse(observation.GetProperty("observationId").GetString(), out _) ||

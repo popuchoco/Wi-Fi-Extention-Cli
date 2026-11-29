@@ -4,6 +4,7 @@
 **/__pycache__/
 /work/
 /artifacts/
+/mcp-integration-output.json
 /.vs/
 /.venv/
 *.user
