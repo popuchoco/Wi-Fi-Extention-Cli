@@ -7,7 +7,7 @@
 | 設備 | 手冊列出的管理位置 | 手冊中的出廠帳密提示 | 本工具的即時狀態 |
 | --- | --- | --- | --- |
 | D-Link DAP-1325 Rev A | `http://dlinkap.local/`；尚未取得 DHCP 位址時的預設位置為 `http://192.168.0.50/` | 帳號 `admin`；密碼空白。這只代表出廠提示，不代表目前密碼。 | `status --model dap1325 --live` 可讀取 `CurrentOPMode`，輸出標示 `ENDPOINT_REPORTED`。 |
-| ZyXEL WRE2206 V1.00 | `http://zyxelsetup/`；預設位置 `http://192.168.1.2/`，加入上游 AP 後位址可能改變 | 帳號 `admin`；密碼 `1234`。這只代表出廠提示，不代表目前密碼。 | 未實作。手冊列的 Universal Repeater 是產品模式描述，不等於目前已連上上游 AP。 |
+| ZyXEL WRE2206 V1.00 | `http://zyxelsetup/`；預設位置 `http://192.168.1.2/`，加入上游 AP 後位址可能改變 | 帳號 `admin`；密碼 `1234`。這只代表出廠提示，不代表目前密碼。 | 即時讀取尚未實作；方向與待辦見下節。當前操作模式維持 `UNKNOWN`。 |
 
 一般 `status` 與 `modes` 指令不會連設備；目前模式回報為 `UNKNOWN`。手冊記載的出廠帳密不會被自動拿來登入。
 
@@ -53,7 +53,15 @@ dotnet run --project .\WiFiExtenderCli.csproj -- discover --model wre2206 --targ
 
 此流程不使用 CAPTCHA、不接受密碼命令列參數／環境變數／設定檔、不保存密碼，也不讀取上游 Wi-Fi SSID 或密碼。若按 `Ctrl+C`，CLI 會取消 DNS、提示輸入或 HTTP 流程並以取消狀態結束；已開始的 HTTP 請求可能已送達設備，程式不會重試。
 
-WRE2206 手冊中的管理頁使用 HTTP Basic 驗證，傳輸沒有 TLS 保護。此版本不會送出 WRE2206 帳密，也不解析它的 Status 頁。要支援即時 `To AP Connection` 狀態，仍需取得已遮蔽敏感資料的實際 Status 頁樣本並確認其協定。
+### WRE2206 唯讀狀態讀取方向（尚未實作）
+
+韌體靜態分析指出管理介面使用 HTTP Basic，Status 頁可由伺服器端 ASP 模板提供資料。實作目標為 `status --model wre2206 --live`，只讀一次 `GET /home.asp`，不送 POST、不開啟設定頁、不讀取 Wi-Fi/RADIUS 金鑰，也不列出用戶端 MAC/RSSI。
+
+預計只解析狀態頁明確輸出的動態欄位：中繼連線結果、裝置韌體與運作時間、本機 SSID／頻道／安全模式，以及 LAN 位址。頁面中的硬編碼欄位不採用。安全地讀取目前操作模式、上游 SSID 或上游 RSSI 尚無可靠來源；這些值會顯示 `UNKNOWN`。韌體頁面的 `sysOPMode=2` 是固定 UI 常數，不能當作實機模式。
+
+正式實作須先顯示目標主機／固定 IP 和 HTTP Basic 明文傳輸風險，再要求本次確認與隱藏密碼輸入；限制在單一 RFC1918 IPv4、固定目標、拒絕重新導向、設定逾時與回應大小上限。HTTP Basic 不加密且無法驗證設備身分，因此不得在不可信任的網路使用。
+
+此讀取流程尚未實作，任何實機測試都待稍後進行；靜態分析不代表真機回應已驗證。
 
 ## 安全與限制
 

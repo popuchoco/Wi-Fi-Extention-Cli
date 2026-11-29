@@ -25,7 +25,7 @@ internal static class Program
             "1234",
             ["http://zyxelsetup/", "http://192.168.1.2/"],
             ["Universal Repeater (model-defined)"],
-            "The model is described as a universal repeater. The current To AP Connection status requires an authenticated Status page, which this CLI slice does not parse.")
+            "Firmware analysis found a server-rendered connection indicator on /home.asp, but this CLI does not read it yet. sysOPMode=2 is hard-coded UI metadata and does not identify the current device mode.")
     ];
 
     public static async Task<int> Main(string[] args)

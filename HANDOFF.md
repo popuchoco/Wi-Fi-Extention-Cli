@@ -152,3 +152,27 @@
 - 產出：`README.md`、`Program.cs`、`DLinkHnapStatus.cs`、`DLinkHnapStatusOfflineTests.cs` 與新增的 `NetworkAddressPolicy.cs`。Build 0 警告／錯誤；離線自測 25/25；兩台設備離線 status 仍顯示 UNKNOWN；未發送設備請求。
 - 下一步／未完：獨立 verifier 第一輪未回覆，縮小重試因平台使用額度限制失敗；依流程標記 PAUSED_VERIFICATION。恢復時先對目前工作樹完成 verifier，再提交並處理先前尚未推送的本機提交。
 - 風險或坑：取消時已開始的 HTTP 請求仍可能到達設備；HNAP 身分仍未經 TLS 驗證；immutable managed string 不能保證清除。這次修改尚未提交或推送。
+
+## 2026-11-29 15:41 | codex
+- 做了：唯讀分析使用者提供的 WRE2206 V1.00(AAVZ.4)C0 韌體 ZIP；拆出 Web/Boa 狀態頁模板，盤點 /home.asp 動態狀態欄位、全域 HTTP Basic 與 formStatus POST 限制。沒有執行韌體、對實機送請求或讀取密碼雜湊。另核對本機 Git：HEAD 為 b2cd617，main 追蹤 origin/main；本次未連線確認遠端。
+- 產出：../../2026-11-29/wifi-extender-firmware-analysis/outputs/WRE2206-Firmware-Static-Analysis.md；../../2026-11-29/wifi-extender-firmware-analysis/outputs/INDEX.md。
+- 下一步／未完：WRE2206 live reader 未實作，實機模式仍 UNKNOWN。若續作，先以單次 authenticated GET /home.asp 為候選，只解析動態狀態白名單；不得以 sysOPMode=2 宣稱目前 AP 模式。
+- 風險或坑：HTTP Basic 在 HTTP 80 傳輸不加密且無設備身分驗證；formStatus 的 handler 未證明唯讀。不要讀取含 pskValueAll／rsPassword 的設定頁或輸出用戶端 MAC/RSSI 除非用戶明確需要。
+
+## 2026-11-29 16:08 | codex
+- 做了：依 WRE2206 韌體盤點，在 README 記錄規劃方向、候選欄位、UNKNOWN 邊界、HTTP Basic 風險及實機測試待辦；尚未修改 CLI 原始碼。安全審查角色在初次呼叫與一次限時重試後均未回傳有效收據，狀態設為 WAITING_FOR_REVIEW，故暫停 HTTP 認證相關程式碼變更。
+- 產出：README.md；靜態分析報告留在 repo 外的本機工作目錄，沒有加入 Git、stage、commit 或 push。專案紀錄 HANDOFF.md 為本機追加。
+- 下一步／未完：收到有效 security-reviewer 收據後，先完成 Plan readiness gate，再實作 WRE 唯讀狀態 reader；不連真機。之後的實機測試由使用者稍後執行／確認。
+- 風險或坑：WRE 使用 HTTP Basic over HTTP，管理密碼可在同網段被觀察；只能 GET /home.asp，拒絕 POST/config pages；目前模式依然 UNKNOWN。
+
+## 2026-11-29 16:09 | codex
+- 做了：更正 Program.cs 中 WRE2206 離線模式說明，標示 /home.asp 連線指示尚未讀取，sysOPMode=2 不代表實機模式。僅為輸出文字修正，尚未加入 HTTP Basic 傳輸或狀態解析；程式碼安全審查仍為 WAITING_FOR_REVIEW。
+- 產出：Program.cs；README.md 已記載規劃方向與實機測試待辦。
+- 下一步／未完：有效 security-reviewer 收據後再進行 Plan readiness，接著實作 live reader；本次不連真機、不 build、不跑測試，也不 commit/push。
+- 風險或坑：WRE live 讀取尚未實作；靜態報告留在本機，切勿 stage/push 報告檔。
+
+## 2026-11-29 17:09 | codex
+- 做了：依使用者要求，將此版 CLI 輸出說明與 WRE2206 讀取方向提交至本機 main。
+- 產出：本機 Git commit；未推送。靜態分析報告仍留在 repo 外，未加入 commit。
+- 下一步／未完：使用者自行推送；WRE live reader 與稍後的實機測試仍待完成。
+- 風險或坑：目前 WRE 操作模式仍 UNKNOWN；尚未送出設備請求。
