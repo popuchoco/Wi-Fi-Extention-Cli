@@ -29,6 +29,10 @@ public sealed record ManagedDeviceSummary(
     string? HardwareRevision,
     string Firmware);
 
+public sealed record DeviceStatusQueryResult(
+    GatewaySnapshot Snapshot,
+    DeviceObservation Device);
+
 /// <summary>
 /// Northbound contract for a trusted gateway/controller connector or an offline simulator.
 /// Implementations must return normalized, redacted observations and must not accept caller-supplied URLs.

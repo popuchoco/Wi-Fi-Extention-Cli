@@ -2,15 +2,15 @@
 
 ## 部署型態
 
-### A. 本機 stdio（第一個 MCP 版本）
+### A. 本機 stdio（目前實作）
 
-MCP Host 以子程序啟動 `WiFiExtender.Mcp`，透過 stdio 與 MCP server 溝通；server 只呼叫同程序的 application/status service。適合本機網路維運與單一使用者。MCP protocol 訊息走 stdin/stdout，診斷 log 一律寫 stderr。stdio 是本機程序邊界，不等於設備端點已驗證。
+MCP Host 以子程序啟動 `WiFiExtender.Mcp`，透過 stdio 與 MCP server 溝通；目前 server 注入記憶體內 `GatewaySimulation`，只供離線契約/整合測試。MCP protocol 訊息走 stdin/stdout，診斷 log 一律寫 stderr。stdio 是本機程序邊界，不等於設備端點已驗證。live device adapter 尚未接入 MCP host。
 
 ### B. 閘道內 Streamable HTTP（後續部署）
 
 由智慧網路閘道內的 MCP server 綁定受控介面，服務 NOC/Agent。僅部署於管理平面；要求 TLS、OAuth 2.1/網關工作負載身份、租戶與設備 ACL、審計、速率限制、請求大小限制、明確 Host/CORS 設定和 network egress allowlist。不可把舊 extender 管理頁直接暴露到 agent/公網，也不可將 MCP endpoint 反向代理成任意 HTTP。
 
-目前官方 .NET SDK 將 `ModelContextProtocol` 作為 stdio/DI server 的一般起點，HTTP transport 則使用 `ModelContextProtocol.AspNetCore`；實作時依鎖定版本和官方 transport/security 文件驗證。MCP tool annotations 是 host UX 的風險提示，不是權限控制或安全邊界。
+目前 host 使用官方 .NET MCP SDK 的 `ModelContextProtocol` stdio/DI 套件；HTTP transport 尚未實作。MCP tool annotations 是 host UX 的風險提示，不是權限控制或安全邊界。
 
 ## Tools（v1）
 
@@ -18,10 +18,10 @@ MCP Host 以子程序啟動 `WiFiExtender.Mcp`，透過 stdio 與 MCP server 溝
 
 | Tool | 輸入 | 回傳 | 限制 |
 | --- | --- | --- | --- |
-| `wifi_list_devices` | 無 | 已授權 `deviceId`、型號、支援狀態 | 僅回傳 caller ACL 內設備 |
-| `wifi_get_device_status` | `deviceId`、可選 `maxAgeSeconds` | `device-observation` v1 | `deviceId` 必須存在且授權；不接受 IP/URL/credentials |
-| `wifi_get_topology` | 可選 `siteId` | 已授權設備和可信 upstream 關係 | 關係來源/信任度明確；未知拓樸回傳 unknown |
-| `wifi_get_capabilities` | 可選 `deviceId` | 型號能力、支援範圍、資料新鮮度說明 | 不表示該端點已連線/已驗證 |
+| `wifi_list_devices` | 無 | 模擬清冊中的 `deviceId`、型號 | 已實作，回傳標記 `SIMULATED` |
+| `wifi_get_device_status` | `deviceId` | `device-observation` v1 | 已實作；只接受模擬清冊 ID，不接受 IP/URL/credentials |
+| `wifi_get_topology` | 無 | 模擬拓樸的標準化 observations | 已實作；關係標記 `SIMULATION` |
+| `wifi_get_capabilities` | 可選 `deviceId` | 型號能力、支援範圍、資料新鮮度說明 | 下一階段；不表示端點已連線/已驗證 |
 
 工具應宣告 `readOnlyHint: true`、`destructiveHint: false`。只有 domain 封閉且所有設備/關係都來自授權清冊時才宣告 `openWorldHint: false`；若 server 會對 LAN endpoint 發出 live request，該互動是 open-world，應如實標 `openWorldHint: true`。這些欄位只是提示，實際存取仍須由 server 內部 ACL/allowlist 強制執行。
 

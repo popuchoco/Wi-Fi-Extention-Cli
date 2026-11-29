@@ -19,13 +19,19 @@ public sealed class GatewayStatusService(IGatewayStatusProvider provider)
 
     public async Task<DeviceObservation> GetDeviceStatusAsync(
         string deviceId,
+        CancellationToken cancellationToken = default) =>
+        (await GetDeviceStatusWithSnapshotAsync(deviceId, cancellationToken)).Device;
+
+    public async Task<DeviceStatusQueryResult> GetDeviceStatusWithSnapshotAsync(
+        string deviceId,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
         var snapshot = await GetValidatedSnapshotAsync(cancellationToken);
-        return snapshot.Devices.FirstOrDefault(
-                   device => string.Equals(device.DeviceId, deviceId, StringComparison.Ordinal))
-               ?? throw new DeviceNotFoundException(deviceId);
+        var device = snapshot.Devices.FirstOrDefault(
+                         item => string.Equals(item.DeviceId, deviceId, StringComparison.Ordinal))
+                     ?? throw new DeviceNotFoundException(deviceId);
+        return new DeviceStatusQueryResult(snapshot, device);
     }
 
     public Task<GatewaySnapshot> GetTopologyAsync(CancellationToken cancellationToken = default) =>

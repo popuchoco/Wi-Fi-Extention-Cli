@@ -20,6 +20,13 @@ dotnet run --project .\WiFiExtenderCli.csproj -- simulate-gateway --scenario par
 dotnet run --project .\WiFiExtenderCli.csproj -- --self-test-gateway
 ```
 
+An MCP stdio host is also available and currently serves the same simulation only. It opens no listener and makes no gateway/device network calls:
+
+```powershell
+$env:WIFI_EXTENDER_SIMULATION_SCENARIO = "partial"
+dotnet run --project .\src\Hosts\Mcp\WiFiExtender.Mcp.csproj
+```
+
 ## Quick Start
 
 Requirements: Windows PowerShell or another interactive local terminal, and the .NET 10 SDK.

@@ -20,6 +20,15 @@ dotnet run --project .\WiFiExtenderCli.csproj -- simulate-gateway --scenario par
 dotnet run --project .\WiFiExtenderCli.csproj -- --self-test-gateway
 ```
 
+另提供 MCP stdio Server，目前同樣只讀取模擬資料，不開啟 HTTP Listener，也不連線閘道/設備：
+
+```powershell
+$env:WIFI_EXTENDER_SIMULATION_SCENARIO = "partial"
+dotnet run --project .\src\Hosts\Mcp\WiFiExtender.Mcp.csproj
+```
+
+請由支援 stdio 的 MCP Host 啟動此命令；直接執行時會等待 MCP protocol 訊息。
+
 ## 快速開始
 
 需求：Windows PowerShell 或其他可互動的本機終端機，以及 .NET 10 SDK。
