@@ -330,7 +330,7 @@ internal static class Program
 
         if (options.ContainsKey("--json"))
         {
-            Console.Error.WriteLine("Live status does not support --json because confirmation and a hidden password prompt are required.");
+            Console.Error.WriteLine("Live status does not support --json because confirmation and interactive username/password prompts are required.");
             return 2;
         }
 
@@ -356,11 +356,13 @@ internal static class Program
         Console.WriteLine($"  Pinned IPv4: {address}");
         Console.WriteLine("  HTTP Basic warning: unencrypted HTTP sends a cleartext-equivalent, replayable Basic credential; the peer is unauthenticated, so a LAN attacker can capture credentials or impersonate the endpoint.");
         Console.WriteLine("  The result will be an unverified endpoint report, not proof of device identity or real-device behavior.");
-        Console.WriteLine("  Memory warning: mutable password, credential, and response buffers are cleared best-effort only; the immutable Base64 credential and HTTP header may remain until reclaimed and may appear in process/crash dumps, debuggers, profilers, or diagnostics.");
+        Console.WriteLine("  Memory warning: mutable username, password, credential, and response buffers are cleared best-effort only; the immutable Base64 credential and HTTP header may remain until reclaimed and may appear in process/crash dumps, debuggers, profilers, or diagnostics.");
         Console.WriteLine("  Do not run a live read on an untrusted/shared machine or network, or collect dumps/diagnostics during it.");
 
         char[]? confirmationChars = null;
+        char[]? usernameChars = null;
         char[]? passwordChars = null;
+        byte[]? usernameUtf8 = null;
         byte[]? passwordUtf8 = null;
         try
         {
@@ -373,14 +375,20 @@ internal static class Program
                             (confirmationChars[0] == 'Y' || confirmationChars[0] == 'y');
             if (!confirmed)
             {
-                Console.WriteLine("Stopped before password entry or any HTTP GET.");
+                Console.WriteLine("Stopped before credential entry or any HTTP GET.");
                 return 1;
             }
 
             Array.Clear(confirmationChars);
             confirmationChars = null;
+            usernameChars = await ReadConsoleCharsAsync(
+                "Administrator username: ",
+                hidden: false,
+                maximumLength: 1024,
+                cancellationToken);
+            usernameUtf8 = Wre2206Status.EncodeUsername(usernameChars);
             passwordChars = await ReadConsoleCharsAsync(
-                "Administrator password (hidden; username is fixed as admin): ",
+                "Administrator password (hidden): ",
                 hidden: true,
                 maximumLength: 1024,
                 cancellationToken);
@@ -388,8 +396,10 @@ internal static class Program
             using IWre2206Transport transport = new Wre2206HttpTransport(address);
             var result = await Wre2206Status.ReadStatusAsync(
                 transport,
+                usernameUtf8,
                 passwordUtf8,
                 cancellationToken);
+            usernameUtf8 = null; // ReadStatusAsync cleared the owned buffer.
             passwordUtf8 = null; // ReadStatusAsync cleared the owned buffer.
 
             Console.WriteLine("ZyXEL WRE2206 V1.00");
@@ -421,6 +431,16 @@ internal static class Program
             if (passwordChars is not null)
             {
                 Array.Clear(passwordChars);
+            }
+
+            if (usernameChars is not null)
+            {
+                Array.Clear(usernameChars);
+            }
+
+            if (usernameUtf8 is not null)
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(usernameUtf8);
             }
 
             if (passwordUtf8 is not null)

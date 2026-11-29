@@ -18,6 +18,7 @@ internal static class Wre2206StatusOfflineTests
         var tests = new (string Name, Func<Task> Run)[]
         {
             ("valid result, one GET, fixed URI Host and Basic auth", TestValidHttpFlowAsync),
+            ("blank and colon usernames stop before HTTP and clear buffers", TestUsernameRejectionsAsync),
             ("HTTP errors stop before body read without retry", TestHttpErrorsStopAsync),
             ("DNS private IPv4 accepted", TestPrivateDnsAsync),
             ("DNS public loopback multiple mixed and IPv6-only rejected", TestDnsRejectionsAsync),
@@ -53,16 +54,30 @@ internal static class Wre2206StatusOfflineTests
     {
         var content = new TrackingContent(ValidFixture, includeLength: true);
         content.Headers.ContentType = MediaTypeHeaderValue.Parse("text/html; charset=iso-8859-1");
-        using var handler = new RecordingHandler(HttpStatusCode.OK, content, expectedPassword: "test-password"u8.ToArray());
+        using var handler = new RecordingHandler(
+            HttpStatusCode.OK,
+            content,
+            expectedUsername: "operator-canary"u8.ToArray(),
+            expectedPassword: "test-password"u8.ToArray());
         using var transport = new Wre2206HttpTransport(IPAddress.Parse("192.168.1.2"), handler);
-        var password = Encoding.UTF8.GetBytes("test-password");
-        var result = await Wre2206Status.ReadStatusAsync(transport, password, CancellationToken.None);
+        var usernameChars = "operator-canary".ToCharArray();
+        var passwordChars = "test-password".ToCharArray();
+        var username = Wre2206Status.EncodeUsername(usernameChars);
+        var password = Wre2206Status.EncodePassword(passwordChars);
+        True(usernameChars.All(value => value == '\0'), "username character buffer cleared after encoding");
+        True(passwordChars.All(value => value == '\0'), "password character buffer cleared after encoding");
+        var result = await Wre2206Status.ReadStatusAsync(
+            transport,
+            username,
+            password,
+            CancellationToken.None);
 
         Equal(1, handler.SendCount, "one GET");
         Equal(HttpMethod.Get, handler.Method, "HTTP method");
         Equal(Wre2206Status.Endpoint, handler.RequestUri, "request URI");
         Equal(Wre2206Status.Hostname, handler.HostHeader, "Host header");
         True(handler.AuthorizationValidated, "preemptive Basic authentication");
+        True(username.All(value => value == 0), "username UTF-8 buffer cleared");
         True(password.All(value => value == 0), "password buffer cleared");
         Equal("V1.00(AANK.4)C0", result.Firmware, "firmware");
         Equal("12day:3h:4m:5s", result.Uptime, "uptime");
@@ -70,10 +85,64 @@ internal static class Wre2206StatusOfflineTests
         Equal("255.255.255.0", result.LanMask, "LAN mask");
         Equal("CONNECTED", result.UpstreamConnection, "connection state");
 
+        var secondUsername = Encoding.UTF8.GetBytes("operator-canary");
         var secondPassword = Encoding.UTF8.GetBytes("test-password");
-        await ExpectWreFailureAsync(() => transport.GetHomeAsync(secondPassword, CancellationToken.None));
+        await ExpectWreFailureAsync(() => transport.GetHomeAsync(
+            secondUsername,
+            secondPassword,
+            CancellationToken.None));
         Equal(1, handler.SendCount, "second send blocked");
-        Array.Clear(secondPassword);
+        True(secondUsername.All(value => value == 0), "second username buffer cleared");
+        True(secondPassword.All(value => value == 0), "second password buffer cleared");
+    }
+
+    private static async Task TestUsernameRejectionsAsync()
+    {
+        foreach (var invalidChars in new[]
+                 {
+                     Array.Empty<char>(),
+                     "operator:canary".ToCharArray()
+                 })
+        {
+            var content = new TrackingContent(ValidFixture, includeLength: true);
+            content.Headers.ContentType = new MediaTypeHeaderValue("text/html");
+            using var handler = new RecordingHandler(
+                HttpStatusCode.OK,
+                content,
+                "unused-user"u8.ToArray(),
+                "unused-password"u8.ToArray());
+            using var transport = new Wre2206HttpTransport(IPAddress.Parse("192.168.1.2"), handler);
+
+            ExpectWreFailure(() => Wre2206Status.EncodeUsername(invalidChars));
+            Equal(0, handler.SendCount, "invalid prompted username sends no request");
+            True(invalidChars.All(value => value == '\0'), "invalid username character buffer cleared");
+        }
+
+        foreach (var invalidUsername in new[]
+                 {
+                     Array.Empty<byte>(),
+                     "operator:canary"u8.ToArray()
+                 })
+        {
+            var content = new TrackingContent(ValidFixture, includeLength: true);
+            content.Headers.ContentType = new MediaTypeHeaderValue("text/html");
+            using var handler = new RecordingHandler(
+                HttpStatusCode.OK,
+                content,
+                "unused-user"u8.ToArray(),
+                "unused-password"u8.ToArray());
+            using var transport = new Wre2206HttpTransport(IPAddress.Parse("192.168.1.2"), handler);
+            var password = "not-sent"u8.ToArray();
+
+            await ExpectWreFailureAsync(() => Wre2206Status.ReadStatusAsync(
+                transport,
+                invalidUsername,
+                password,
+                CancellationToken.None));
+            Equal(0, handler.SendCount, "invalid encoded username sends no request");
+            True(invalidUsername.All(value => value == 0), "invalid username UTF-8 buffer cleared");
+            True(password.All(value => value == 0), "password buffer cleared after username rejection");
+        }
     }
 
     private static async Task TestHttpErrorsStopAsync()
@@ -89,25 +158,36 @@ internal static class Wre2206StatusOfflineTests
                 Encoding.ASCII.GetBytes("var conn_sta = \"1\"; SECRET_RESPONSE_BODY"),
                 includeLength: true);
             content.Headers.ContentType = new MediaTypeHeaderValue("text/html");
-            using var handler = new RecordingHandler(status, content, expectedPassword: "p"u8.ToArray());
+            using var handler = new RecordingHandler(
+                status,
+                content,
+                expectedUsername: "operator-canary"u8.ToArray(),
+                expectedPassword: "p"u8.ToArray());
             using var transport = new Wre2206HttpTransport(IPAddress.Parse("192.168.1.2"), handler);
+            var username = "operator-canary"u8.ToArray();
             var password = new byte[] { (byte)'p' };
             var exception = await ExpectWreFailureAsync(() =>
-                Wre2206Status.ReadStatusAsync(transport, password, CancellationToken.None));
+                Wre2206Status.ReadStatusAsync(transport, username, password, CancellationToken.None));
             Equal(1, handler.SendCount, $"single send for {(int)status}");
             Equal(0, content.SerializeCount, $"body not read for {(int)status}");
             True(!exception.Message.Contains("SECRET_RESPONSE_BODY", StringComparison.Ordinal), "body absent from error");
+            True(username.All(value => value == 0), "username cleared after HTTP error");
             True(password.All(value => value == 0), "password cleared after HTTP error");
         }
 
         var wrongType = new TrackingContent(ValidFixture, includeLength: true);
         wrongType.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        using var wrongTypeHandler = new RecordingHandler(HttpStatusCode.OK, wrongType, "p"u8.ToArray());
+        using var wrongTypeHandler = new RecordingHandler(
+            HttpStatusCode.OK,
+            wrongType,
+            "operator-canary"u8.ToArray(),
+            "p"u8.ToArray());
         using var wrongTypeTransport = new Wre2206HttpTransport(
             IPAddress.Parse("192.168.1.2"),
             wrongTypeHandler);
         await ExpectWreFailureAsync(() => Wre2206Status.ReadStatusAsync(
             wrongTypeTransport,
+            "operator-canary"u8.ToArray(),
             new byte[] { (byte)'p' },
             CancellationToken.None));
         Equal(0, wrongType.SerializeCount, "wrong content type body not read");
@@ -241,10 +321,15 @@ internal static class Wre2206StatusOfflineTests
         Array.Fill(oversized, (byte)'x');
         var content = new TrackingContent(oversized, includeLength: false);
         content.Headers.ContentType = new MediaTypeHeaderValue("text/html");
-        using var handler = new RecordingHandler(HttpStatusCode.OK, content, "p"u8.ToArray());
+        using var handler = new RecordingHandler(
+            HttpStatusCode.OK,
+            content,
+            "operator-canary"u8.ToArray(),
+            "p"u8.ToArray());
         using var transport = new Wre2206HttpTransport(IPAddress.Parse("192.168.1.2"), handler);
         var exception = await ExpectWreFailureAsync(() => Wre2206Status.ReadStatusAsync(
             transport,
+            "operator-canary"u8.ToArray(),
             new byte[] { (byte)'p' },
             CancellationToken.None));
         True(exception.Message.Contains("size limit", StringComparison.Ordinal), "generic size-limit error");
@@ -338,12 +423,18 @@ internal static class Wre2206StatusOfflineTests
     {
         private readonly HttpStatusCode statusCode;
         private readonly HttpContent content;
+        private readonly byte[] expectedUsername;
         private readonly byte[] expectedPassword;
 
-        internal RecordingHandler(HttpStatusCode statusCode, HttpContent content, byte[] expectedPassword)
+        internal RecordingHandler(
+            HttpStatusCode statusCode,
+            HttpContent content,
+            byte[] expectedUsername,
+            byte[] expectedPassword)
         {
             this.statusCode = statusCode;
             this.content = content;
+            this.expectedUsername = expectedUsername;
             this.expectedPassword = expectedPassword;
         }
 
@@ -378,11 +469,11 @@ internal static class Wre2206StatusOfflineTests
                 }
 
                 decoded = Convert.FromBase64String(parameter);
-                var expectedPrefix = "admin:"u8;
-                AuthorizationValidated = decoded.AsSpan(0, Math.Min(decoded.Length, expectedPrefix.Length))
-                                             .SequenceEqual(expectedPrefix) &&
-                                         decoded.Length == expectedPrefix.Length + expectedPassword.Length &&
-                                         decoded.AsSpan(expectedPrefix.Length).SequenceEqual(expectedPassword);
+                AuthorizationValidated = decoded.Length ==
+                                             expectedUsername.Length + 1 + expectedPassword.Length &&
+                                         decoded.AsSpan(0, expectedUsername.Length).SequenceEqual(expectedUsername) &&
+                                         decoded[expectedUsername.Length] == (byte)':' &&
+                                         decoded.AsSpan(expectedUsername.Length + 1).SequenceEqual(expectedPassword);
                 if (!AuthorizationValidated)
                 {
                     throw new InvalidOperationException("Basic authorization bytes differ.");
@@ -403,6 +494,7 @@ internal static class Wre2206StatusOfflineTests
         {
             if (disposing)
             {
+                Array.Clear(expectedUsername);
                 Array.Clear(expectedPassword);
             }
 

@@ -8,7 +8,6 @@ using System.Text;
 internal static class Wre2206Status
 {
     internal const string Hostname = "zyxelsetup";
-    internal const string Username = "admin";
     internal const int MaximumResponseBytes = 256 * 1024;
     internal static readonly Uri Endpoint = new("http://zyxelsetup/home.asp", UriKind.Absolute);
 
@@ -55,8 +54,31 @@ internal static class Wre2206Status
         return ipv4[0];
     }
 
+    internal static byte[] EncodeUsername(char[] username)
+    {
+        ArgumentNullException.ThrowIfNull(username);
+        try
+        {
+            if (username.Length == 0 || username.AsSpan().Contains(':'))
+            {
+                throw new WreStatusException("The username must not be empty or contain ':'.");
+            }
+
+            return StrictUtf8.GetBytes(username);
+        }
+        catch (EncoderFallbackException)
+        {
+            throw new WreStatusException("The username contains an invalid Unicode sequence.");
+        }
+        finally
+        {
+            Array.Clear(username);
+        }
+    }
+
     internal static byte[] EncodePassword(char[] password)
     {
+        ArgumentNullException.ThrowIfNull(password);
         try
         {
             return StrictUtf8.GetBytes(password);
@@ -65,30 +87,55 @@ internal static class Wre2206Status
         {
             throw new WreStatusException("The password contains an invalid Unicode sequence.");
         }
+        finally
+        {
+            Array.Clear(password);
+        }
     }
 
     internal static async Task<WreStatusResult> ReadStatusAsync(
         IWre2206Transport transport,
+        byte[] usernameUtf8,
         byte[] passwordUtf8,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(transport);
+        ArgumentNullException.ThrowIfNull(usernameUtf8);
         ArgumentNullException.ThrowIfNull(passwordUtf8);
 
         byte[]? response = null;
         try
         {
-            response = await transport.GetHomeAsync(passwordUtf8, cancellationToken);
+            ValidateUsernameUtf8(usernameUtf8);
+            response = await transport.GetHomeAsync(usernameUtf8, passwordUtf8, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             return ParseHomePage(response);
         }
         finally
         {
+            CryptographicOperations.ZeroMemory(usernameUtf8);
             CryptographicOperations.ZeroMemory(passwordUtf8);
             if (response is not null)
             {
                 CryptographicOperations.ZeroMemory(response);
             }
+        }
+    }
+
+    internal static void ValidateUsernameUtf8(byte[] usernameUtf8)
+    {
+        if (usernameUtf8.Length == 0 || usernameUtf8.AsSpan().Contains((byte)':'))
+        {
+            throw new WreStatusException("The username must not be empty or contain ':'.");
+        }
+
+        try
+        {
+            _ = StrictUtf8.GetCharCount(usernameUtf8);
+        }
+        catch (DecoderFallbackException)
+        {
+            throw new WreStatusException("The username contains an invalid Unicode sequence.");
         }
     }
 
@@ -324,13 +371,12 @@ internal static class Wre2206Status
 
 internal interface IWre2206Transport : IDisposable
 {
-    Task<byte[]> GetHomeAsync(byte[] passwordUtf8, CancellationToken cancellationToken);
+    Task<byte[]> GetHomeAsync(byte[] usernameUtf8, byte[] passwordUtf8, CancellationToken cancellationToken);
 }
 
 internal sealed class Wre2206HttpTransport : IWre2206Transport
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(3);
-    private static readonly byte[] UsernamePrefix = "admin:"u8.ToArray();
 
     private readonly HttpClient client;
     private int sendCount;
@@ -351,21 +397,28 @@ internal sealed class Wre2206HttpTransport : IWre2206Transport
         client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
     }
 
-    public async Task<byte[]> GetHomeAsync(byte[] passwordUtf8, CancellationToken cancellationToken)
+    public async Task<byte[]> GetHomeAsync(
+        byte[] usernameUtf8,
+        byte[] passwordUtf8,
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(usernameUtf8);
         ArgumentNullException.ThrowIfNull(passwordUtf8);
-        if (Interlocked.Increment(ref sendCount) != 1)
-        {
-            throw new WreStatusException("The WRE status flow exceeded the one-GET limit.");
-        }
 
         byte[]? credentialBytes = null;
         string? base64Credential = null;
         try
         {
-            credentialBytes = new byte[UsernamePrefix.Length + passwordUtf8.Length];
-            UsernamePrefix.CopyTo(credentialBytes, 0);
-            passwordUtf8.CopyTo(credentialBytes, UsernamePrefix.Length);
+            Wre2206Status.ValidateUsernameUtf8(usernameUtf8);
+            if (Interlocked.Increment(ref sendCount) != 1)
+            {
+                throw new WreStatusException("The WRE status flow exceeded the one-GET limit.");
+            }
+
+            credentialBytes = new byte[usernameUtf8.Length + 1 + passwordUtf8.Length];
+            usernameUtf8.CopyTo(credentialBytes, 0);
+            credentialBytes[usernameUtf8.Length] = (byte)':';
+            passwordUtf8.CopyTo(credentialBytes, usernameUtf8.Length + 1);
             base64Credential = Convert.ToBase64String(credentialBytes);
 
             using var request = new HttpRequestMessage(HttpMethod.Get, Wre2206Status.Endpoint);
@@ -414,6 +467,9 @@ internal sealed class Wre2206HttpTransport : IWre2206Transport
             {
                 CryptographicOperations.ZeroMemory(credentialBytes);
             }
+
+            CryptographicOperations.ZeroMemory(usernameUtf8);
+            CryptographicOperations.ZeroMemory(passwordUtf8);
 
             // base64Credential and the HTTP header are immutable strings and cannot be zeroed reliably.
             base64Credential = null;
