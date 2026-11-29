@@ -222,7 +222,9 @@ internal static class Wre2206Status
             throw ParseFailure();
         }
 
-        return body.Slice(contentStart, terminatorOffset);
+        var objectBytes = body.Slice(contentStart, terminatorOffset);
+        RejectComments(objectBytes);
+        return objectBytes;
     }
 
     private static ReadOnlySpan<byte> ReadUniqueQuotedField(
@@ -234,16 +236,47 @@ internal static class Wre2206Status
         Func<byte, bool> allowed)
     {
         var index = FindUnique(objectBytes, prefix);
-        if (index > 0 && objectBytes[index - 1] != (byte)',')
+        var boundary = index;
+        while (boundary > 0 && IsAllowedFieldLeadingWhitespace(objectBytes[boundary - 1]))
         {
-            throw ParseFailure();
+            boundary--;
+        }
+
+        if (boundary > 0)
+        {
+            if (objectBytes[boundary - 1] != (byte)',')
+            {
+                throw ParseFailure();
+            }
+
+            var previousValueEnd = boundary - 1;
+            while (previousValueEnd > 0 && IsAllowedFieldLeadingWhitespace(objectBytes[previousValueEnd - 1]))
+            {
+                previousValueEnd--;
+            }
+
+            if (previousValueEnd == 0 ||
+                objectBytes[previousValueEnd - 1] is not ((byte)'\'') and not ((byte)'"'))
+            {
+                throw ParseFailure();
+            }
         }
 
         var valueStart = index + prefix.Length;
         var remaining = objectBytes[valueStart..];
         var end = remaining.IndexOf(quote);
-        if (end < minimumLength || end > maximumLength ||
-            (end + 1 < remaining.Length && remaining[end + 1] != (byte)','))
+        if (end < minimumLength || end > maximumLength)
+        {
+            throw ParseFailure();
+        }
+
+        var valueBoundary = end + 1;
+        while (valueBoundary < remaining.Length && IsAllowedFieldLeadingWhitespace(remaining[valueBoundary]))
+        {
+            valueBoundary++;
+        }
+
+        if (valueBoundary < remaining.Length && remaining[valueBoundary] != (byte)',')
         {
             throw ParseFailure();
         }
@@ -258,6 +291,46 @@ internal static class Wre2206Status
         }
 
         return value;
+    }
+
+    private static bool IsAllowedFieldLeadingWhitespace(byte value) =>
+        value is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n';
+
+    private static void RejectComments(ReadOnlySpan<byte> objectBytes)
+    {
+        byte quote = 0;
+        var escaped = false;
+        for (var index = 0; index < objectBytes.Length; index++)
+        {
+            var current = objectBytes[index];
+            if (quote != 0)
+            {
+                if (escaped)
+                {
+                    escaped = false;
+                }
+                else if (current == (byte)'\\')
+                {
+                    escaped = true;
+                }
+                else if (current == quote)
+                {
+                    quote = 0;
+                }
+
+                continue;
+            }
+
+            if (current is (byte)'\'' or (byte)'"')
+            {
+                quote = current;
+            }
+            else if (current == (byte)'/' && index + 1 < objectBytes.Length &&
+                     objectBytes[index + 1] is (byte)'/' or (byte)'*')
+            {
+                throw ParseFailure();
+            }
+        }
     }
 
     private static int FindUnique(ReadOnlySpan<byte> source, ReadOnlySpan<byte> value)

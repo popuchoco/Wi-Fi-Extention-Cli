@@ -13,6 +13,19 @@ internal static class Wre2206StatusOfflineTests
         </script></html>
         """);
 
+    private static readonly byte[] RedactedLiveLanLayoutFixture = Encoding.ASCII.GetBytes("""
+        <html><script>
+        var conn_sta = "1";
+        var StaInfo={runtimeCode:"V1.00(AANK.4)C0",uptime:"12day:3h:4m:5s",ignored:"x"};
+        var LANInfo={
+            lan_mac:'MAC_CANARY',
+            lan_ip:'192.168.1.2',
+            lan_mask:'255.255.255.0',
+            lan_mask_ap:'192.168.1.2'
+        };
+        </script></html>
+        """);
+
     internal static async Task<int> RunAsync()
     {
         var tests = new (string Name, Func<Task> Run)[]
@@ -23,6 +36,7 @@ internal static class Wre2206StatusOfflineTests
             ("DNS private IPv4 accepted", TestPrivateDnsAsync),
             ("DNS public loopback multiple mixed and IPv6-only rejected", TestDnsRejectionsAsync),
             ("production connection mapping uses pinned endpoint", TestPinnedEndpointMappingAsync),
+            ("parser accepts only explicit LAN field boundary whitespace", TestLanFieldBoundaryWhitespaceAsync),
             ("parser rejects missing duplicate and drifted assignments", TestAssignmentFailuresAsync),
             ("parser rejects overlong and invalid field grammar", TestGrammarFailuresAsync),
             ("parser rejects bad IPv4 and noncontiguous mask", TestNetworkFieldFailuresAsync),
@@ -258,6 +272,64 @@ internal static class Wre2206StatusOfflineTests
         return Task.CompletedTask;
     }
 
+    private static Task TestLanFieldBoundaryWhitespaceAsync()
+    {
+        var positiveFixtures = new[]
+        {
+            RedactedLiveLanLayoutFixture,
+            BuildLanWhitespaceFixture("\n  ", "\n\t"),
+            BuildLanWhitespaceFixture("\r\n  ", "\r\n\t"),
+            BuildLanWhitespaceFixture("\t", "\t"),
+            BuildLanWhitespaceFixture(" ", " "),
+            Replace(
+                "lan_ip:'192.168.1.2',lan_mask",
+                "lan_ip:'192.168.1.2' \t\r\n, \t\r\nlan_mask"),
+            Replace("ignored:\"x\"", "ignored:\"https://example.invalid/*literal*/\"")
+        };
+        foreach (var fixture in positiveFixtures)
+        {
+            var result = Wre2206Status.ParseHomePage(fixture);
+            Equal("192.168.1.2", result.LanIpv4, "LAN IPv4 with allowed boundary whitespace");
+            Equal("255.255.255.0", result.LanMask, "LAN mask with allowed boundary whitespace");
+        }
+
+        var boundaryFailures = new[]
+        {
+            Replace("var LANInfo={lan_ip", "var LANInfo={,lan_ip"),
+            Replace("lan_ip:'192.168.1.2',lan_mask", "lan_ip:'192.168.1.2',,lan_mask"),
+            Replace(
+                "lan_ip:'192.168.1.2',lan_mask:'255.255.255.0'",
+                "lan_ip:'192.168.1.2'/*comment,lan_mask:'255.255.255.0',*/"),
+            Replace("lan_ip:'192.168.1.2',lan_mask", "lan_ip:'192.168.1.2'/*comment*/,lan_mask"),
+            Replace(
+                "lan_ip:'192.168.1.2',lan_mask:'255.255.255.0'",
+                "/*lan_mac:'MAC_CANARY',lan_ip:'192.168.1.2',lan_mask:'255.255.255.0'*/"),
+            Replace("lan_ip:'192.168.1.2',lan_mask", "lan_ip:'192.168.1.2'\n  lan_mask"),
+            Replace("lan_ip:'192.168.1.2',lan_mask", "lan_ip:'192.168.1.2',/*comment*/\n  lan_mask"),
+            Replace("lan_ip:'192.168.1.2',lan_mask", "lan_ip:'192.168.1.2',identifier\n  lan_mask"),
+            Replace("lan_ip:'192.168.1.2',lan_mask", "lan_ip:'192.168.1.2',\0lan_mask"),
+            Replace("lan_ip:'192.168.1.2',lan_mask", "lan_ip:'192.168.1.2',\vlan_mask"),
+            Replace("lan_ip:'192.168.1.2',lan_mask", "lan_ip:'192.168.1.2',\u001flan_mask"),
+            ReplaceUtf8("lan_ip:'192.168.1.2',lan_mask", "lan_ip:'192.168.1.2',\u00a0lan_mask")
+        };
+        foreach (var fixture in boundaryFailures)
+        {
+            ExpectParseFailure(fixture);
+        }
+
+        ExpectParseFailure(Replace("lan_mask:'255.255.255.0'", "lan_mask :'255.255.255.0'"));
+        ExpectParseFailure(Replace(
+            "lan_mask:'255.255.255.0'",
+            "lan_mask:'255.255.255.0',lan_mask:'255.255.255.0'"));
+        ExpectParseFailure(Replace("lan_mask:'255.255.255.0'", "lan_mask:\"255.255.255.0\""));
+        ExpectParseFailure(Replace(
+            "lan_mask:'255.255.255.0'",
+            "lan_mask:'255.255.255.0'trailing"));
+        ExpectParseFailure(Replace("lan_ip:'192.168.1.2'", "lan_ip:'999.1.1.1'"));
+        ExpectParseFailure(Replace("lan_mask:'255.255.255.0'", "lan_mask:'255.0.255.0'"));
+        return Task.CompletedTask;
+    }
+
     private static Task TestGrammarFailuresAsync()
     {
         ExpectParseFailure(Replace("V1.00(AANK.4)C0", new string('A', 33)));
@@ -342,6 +414,17 @@ internal static class Wre2206StatusOfflineTests
             oldValue,
             newValue,
             StringComparison.Ordinal));
+
+    private static byte[] ReplaceUtf8(string oldValue, string newValue) =>
+        Encoding.UTF8.GetBytes(Encoding.ASCII.GetString(ValidFixture).Replace(
+            oldValue,
+            newValue,
+            StringComparison.Ordinal));
+
+    private static byte[] BuildLanWhitespaceFixture(string objectWhitespace, string fieldWhitespace) =>
+        Replace(
+            "var LANInfo={lan_ip:'192.168.1.2',lan_mask",
+            $"var LANInfo={{{objectWhitespace}lan_ip:'192.168.1.2',{fieldWhitespace}lan_mask");
 
     private static byte[] Append(string value) =>
         [.. ValidFixture, .. Encoding.ASCII.GetBytes(value)];
