@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Text.Json;
+using WiFiExtender.Gateway.Simulation;
 
 internal static class Program
 {
@@ -52,6 +53,17 @@ internal static class Program
             return await DLinkHnapStatusOfflineTests.RunAsync();
         }
 
+        if (args.Length > 0 && args[0].Equals("--self-test-gateway", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args.Length != 1)
+            {
+                Console.Error.WriteLine("Argument error: --self-test-gateway does not accept other options.");
+                return 2;
+            }
+
+            return await GatewaySimulationOfflineTests.RunAsync();
+        }
+
         if (args.Length == 0 || args.Any(IsHelp))
         {
             PrintUsage();
@@ -69,6 +81,19 @@ internal static class Program
         if (options.ContainsKey("--live") && command != "status")
         {
             Console.Error.WriteLine("Argument error: --live is only valid with the status command.");
+            return 2;
+        }
+
+        if (options.ContainsKey("--scenario") && command != "simulate-gateway")
+        {
+            Console.Error.WriteLine("Argument error: --scenario is only valid with simulate-gateway.");
+            return 2;
+        }
+
+        if (command == "simulate-gateway" &&
+            (options.ContainsKey("--target") || options.ContainsKey("--model")))
+        {
+            Console.Error.WriteLine("Argument error: simulate-gateway uses only in-memory fixtures; --target and --model are not accepted.");
             return 2;
         }
 
@@ -103,6 +128,9 @@ internal static class Program
                     options,
                     options.ContainsKey("--json"),
                     commandCancellation.Token),
+                "simulate-gateway" => ShowSimulatedGateway(
+                    options.GetValueOrDefault("--scenario", "healthy"),
+                    options.ContainsKey("--json")),
                 _ => UnknownCommand(command)
             };
         }
@@ -119,6 +147,112 @@ internal static class Program
     }
 
     private static bool IsHelp(string value) => value is "-h" or "--help" or "help";
+
+    private static int ShowSimulatedGateway(string scenario, bool json)
+    {
+        SimulatedGatewaySnapshot snapshot;
+        try
+        {
+            snapshot = GatewaySimulation.CreateSnapshot(scenario);
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+            return 2;
+        }
+
+        var observations = snapshot.Devices.Select(device =>
+        {
+            var fields = new List<object>();
+            if (device.EndpointMode is not null)
+            {
+                fields.Add(new
+                {
+                    name = "endpointMode",
+                    value = device.EndpointMode,
+                    reportedByEndpoint = false
+                });
+            }
+
+            if (device.LanIpv4 is not null)
+            {
+                fields.Add(new
+                {
+                    name = "lanIpv4",
+                    value = device.LanIpv4,
+                    reportedByEndpoint = false
+                });
+            }
+
+            if (device.LanMask is not null)
+            {
+                fields.Add(new
+                {
+                    name = "lanMask",
+                    value = device.LanMask,
+                    reportedByEndpoint = false
+                });
+            }
+
+            return new
+            {
+                schemaVersion = "1.0.0",
+                observationId = Guid.NewGuid().ToString("D"),
+                observedAt = snapshot.ObservedAt,
+                device = new
+                {
+                    deviceId = device.DeviceId,
+                    manufacturer = device.Manufacturer,
+                    model = device.Model,
+                    hardwareRevision = device.HardwareRevision,
+                    firmware = device.Firmware
+                },
+                status = new
+                {
+                    overall = device.Overall,
+                    currentMode = device.CurrentMode,
+                    upstreamConnection = device.UpstreamConnection,
+                    uptimeSeconds = device.UptimeSeconds,
+                    freshness = device.Freshness
+                },
+                topology = new
+                {
+                    siteId = snapshot.SiteId,
+                    upstreamDeviceId = snapshot.GatewayId,
+                    relationshipTrust = "SIMULATION"
+                },
+                evidence = new
+                {
+                    source = "SIMULATION",
+                    trustLevel = "SIMULATED",
+                    transport = "OFFLINE",
+                    limitations = new[]
+                    {
+                        "Generated in memory for offline testing; no physical gateway or extender was queried."
+                    }
+                },
+                fields
+            };
+        }).ToArray();
+
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(observations, JsonOptions));
+            return 0;
+        }
+
+        Console.WriteLine($"Simulated gateway: {snapshot.GatewayId}");
+        Console.WriteLine($"Scenario: {snapshot.Scenario.ToUpperInvariant()} (offline; no network calls)");
+        Console.WriteLine($"Observed at: {snapshot.ObservedAt:O}");
+        foreach (var device in snapshot.Devices)
+        {
+            Console.WriteLine($"  {device.DeviceId} — {device.Manufacturer} {device.Model}");
+            Console.WriteLine($"    Mode: {device.CurrentMode}; upstream: {device.UpstreamConnection}; freshness: {device.Freshness}");
+        }
+
+        Console.WriteLine("All values are synthetic and do not represent live equipment telemetry.");
+        return 0;
+    }
 
     private static Task<int> ShowLiveStatusAsync(
         string modelOption,
@@ -794,7 +928,7 @@ internal static class Program
                 continue;
             }
 
-            if (key is not "--model" and not "--target")
+            if (key is not "--model" and not "--target" and not "--scenario")
             {
                 error = $"Unknown option '{key}'.";
                 return false;
@@ -834,13 +968,16 @@ internal static class Program
         Console.WriteLine("  wifi-extender-cli status   --model dap1325 --live");
         Console.WriteLine("  wifi-extender-cli status   --model wre2206 --live");
         Console.WriteLine("  wifi-extender-cli discover [--model all|dap1325|wre2206] [--target http://host-or-private-ip/] [--json]");
+        Console.WriteLine("  wifi-extender-cli simulate-gateway [--scenario healthy|partial] [--json]");
         Console.WriteLine("  wifi-extender-cli --self-test-dap");
         Console.WriteLine("  wifi-extender-cli --self-test-wre");
+        Console.WriteLine("  wifi-extender-cli --self-test-gateway");
         Console.WriteLine();
         Console.WriteLine("Discovery probes only documented targets (or one exact target you provide) with unauthenticated GET /.");
         Console.WriteLine("It refuses redirects, non-HTTP targets, non-RFC1918 IPv4, and ambiguous host resolution.");
         Console.WriteLine("Without --live, current status remains UNKNOWN. Live status is opt-in; DAP uses HNAP and WRE uses HTTP Basic, and neither authenticates the device endpoint.");
         Console.WriteLine("--self-test-dap and --self-test-wre are developer-only offline diagnostics; they perform no real DNS or HTTP and need no password.");
+        Console.WriteLine("simulate-gateway and --self-test-gateway use in-memory fixtures only and never contact a physical gateway or extender.");
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };

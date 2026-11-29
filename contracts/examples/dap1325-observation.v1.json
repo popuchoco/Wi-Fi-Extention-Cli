@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "1.0.0",
+  "observationId": "f8cd82aa-34b1-4e39-a459-33c5064565b6",
+  "observedAt": "2026-11-29T04:00:00Z",
+  "device": {
+    "deviceId": "site-a-extender-01",
+    "manufacturer": "D-Link",
+    "model": "DAP-1325 Rev A",
+    "hardwareRevision": "Rev A",
+    "firmware": null
+  },
+  "status": {
+    "overall": "UNKNOWN",
+    "currentMode": "WI_FI",
+    "upstreamConnection": "UNKNOWN",
+    "uptimeSeconds": null,
+    "freshness": "FRESH"
+  },
+  "topology": null,
+  "evidence": {
+    "source": "DEVICE_ENDPOINT",
+    "trustLevel": "ENDPOINT_REPORTED",
+    "transport": "HTTP",
+    "limitations": [
+      "The management endpoint does not authenticate its device identity.",
+      "The reported operating mode is not independently verified."
+    ]
+  },
+  "fields": [
+    {
+      "name": "endpointMode",
+      "value": "WirelessRepeaterExtender",
+      "reportedByEndpoint": true
+    }
+  ]
+}

@@ -2,8 +2,17 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>WiFiExtenderCli</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="src\Hosts\Cli\Program.cs" />
+    <Compile Include="tests\OfflineDiagnostics\*.cs" />
+    <ProjectReference Include="src\Adapters\LegacyHttp\WiFiExtender.Adapters.LegacyHttp.csproj" />
+    <ProjectReference Include="src\Gateway\Simulation\WiFiExtender.Gateway.Simulation.csproj" />
+  </ItemGroup>
 </Project>

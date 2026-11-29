@@ -1,0 +1,38 @@
+name: .NET CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-offline-checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install contract validator
+        run: python -m pip install --disable-pip-version-check jsonschema==4.26.0
+      - name: Build
+        run: dotnet build .\WiFiExtenderCli.csproj --configuration Release
+      - name: D-Link offline diagnostics
+        run: dotnet run --project .\WiFiExtenderCli.csproj --configuration Release --no-build -- --self-test-dap
+      - name: ZyXEL offline diagnostics
+        run: dotnet run --project .\WiFiExtenderCli.csproj --configuration Release --no-build -- --self-test-wre
+      - name: Gateway simulation offline diagnostics
+        run: dotnet run --project .\WiFiExtenderCli.csproj --configuration Release --no-build -- --self-test-gateway
+      - name: Validate observation examples
+        run: python .\tests\validate_contracts.py
+      - name: Validate healthy simulated gateway output
+        shell: bash
+        run: dotnet run --project ./WiFiExtenderCli.csproj --configuration Release --no-build -- simulate-gateway --scenario healthy --json | python ./tests/validate_contracts.py --stdin
+      - name: Validate partial simulated gateway output
+        shell: bash
+        run: dotnet run --project ./WiFiExtenderCli.csproj --configuration Release --no-build -- simulate-gateway --scenario partial --json | python ./tests/validate_contracts.py --stdin

@@ -6,6 +6,20 @@ A local .NET command-line tool for limited, read-only status queries on the D-Li
 It reads only required fields reported by each device's management page. It does not change user or device settings, scan networks, or act as a general-purpose AP management tool.
 Offline commands do not connect to devices. Live reads require interactive confirmation and credential entry.
 
+## Product Architecture
+
+The repository is organized as a CLI host plus a separate legacy HTTP adapter library. See the [architecture](docs/architecture.zh-TW.md), [product specification](docs/product-spec.zh-TW.md), [gateway/MCP integration contract](docs/mcp-gateway-integration.zh-TW.md), and the versioned [device observation JSON Schema](contracts/device-observation.v1.schema.json).
+
+The gateway and MCP documents define the target integration boundary; they do not claim that a non-interactive MCP live-read server is implemented. Current live reads remain opt-in, interactive CLI operations because the supported devices use unauthenticated HTTP management endpoints.
+
+The in-memory gateway simulator does not require hardware and never opens a network connection:
+
+```powershell
+dotnet run --project .\WiFiExtenderCli.csproj -- simulate-gateway --scenario healthy --json
+dotnet run --project .\WiFiExtenderCli.csproj -- simulate-gateway --scenario partial --json
+dotnet run --project .\WiFiExtenderCli.csproj -- --self-test-gateway
+```
+
 ## Quick Start
 
 Requirements: Windows PowerShell or another interactive local terminal, and the .NET 10 SDK.

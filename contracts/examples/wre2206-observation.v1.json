@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1.0.0",
+  "observationId": "263d7fe6-90fb-4ce1-9e60-1ba04f9f0214",
+  "observedAt": "2026-11-29T04:00:00Z",
+  "device": {
+    "deviceId": "site-a-extender-02",
+    "manufacturer": "ZyXEL",
+    "model": "WRE2206 V1.00",
+    "hardwareRevision": null,
+    "firmware": "V1.00(AAVZ.4)C0"
+  },
+  "status": {
+    "overall": "UNKNOWN",
+    "currentMode": "UNKNOWN",
+    "upstreamConnection": "CONNECTED",
+    "uptimeSeconds": null,
+    "freshness": "FRESH"
+  },
+  "topology": null,
+  "evidence": {
+    "source": "DEVICE_ENDPOINT",
+    "trustLevel": "ENDPOINT_REPORTED",
+    "transport": "HTTP",
+    "limitations": [
+      "The management endpoint does not authenticate its device identity.",
+      "sysOPMode is static UI metadata and is not used as current mode evidence."
+    ]
+  },
+  "fields": [
+    {
+      "name": "lanIpv4",
+      "value": "192.168.1.2",
+      "reportedByEndpoint": true
+    },
+    {
+      "name": "lanMask",
+      "value": "255.255.255.0",
+      "reportedByEndpoint": true
+    }
+  ]
+}

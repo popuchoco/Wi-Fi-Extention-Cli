@@ -6,6 +6,20 @@
 僅讀取管理頁回報的必要欄位，不修改使用者或設備設定、不掃描網段，也不是通用 AP 管理工具。
 一般查詢不連線設備；`--live` 才會存取管理頁，並要求互動確認與帳密輸入。
 
+## 產品架構
+
+Repo 現已分成 CLI Host 與獨立 Legacy HTTP Adapter 專案。詳見[架構規格](docs/architecture.zh-TW.md)、[產品規格](docs/product-spec.zh-TW.md)、[閘道/MCP 整合規格](docs/mcp-gateway-integration.zh-TW.md)，以及版本化的[設備觀測 JSON Schema](contracts/device-observation.v1.schema.json)。
+
+閘道與 MCP 文件定義的是目標整合邊界，不代表非互動 MCP 即時讀取已完成。支援設備的管理端點使用未驗證 HTTP，因此即時讀取仍限於明確 opt-in 的互動式 CLI。
+
+不需要實體閘道即可使用記憶體內模擬器；它不會開啟網路連線，也不會查詢實機：
+
+```powershell
+dotnet run --project .\WiFiExtenderCli.csproj -- simulate-gateway --scenario healthy --json
+dotnet run --project .\WiFiExtenderCli.csproj -- simulate-gateway --scenario partial --json
+dotnet run --project .\WiFiExtenderCli.csproj -- --self-test-gateway
+```
+
 ## 快速開始
 
 需求：Windows PowerShell 或其他可互動的本機終端機，以及 .NET 10 SDK。
@@ -94,6 +108,9 @@ dotnet run --project .\WiFiExtenderCli.csproj -- --self-test-wre
 ```
 
 離線自我檢查使用 fixture、假 DNS 與假 HTTP handler，不連設備、不讀互動式密碼。`--self-test-dap` 與 `--self-test-wre` 是開發診斷旗標，不是設備操作指令。
+
+GitHub Actions 會使用 .NET 10 建置 CLI/Adapter 專案並執行以上兩組離線檢查。
+另外會執行 Gateway Simulation 自我測試；三組離線測試皆使用 fixture，不接觸實體設備。
 
 ## 資料來源
 

@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:popuchoco:wifi-extender:device-observation:1.0.0",
+  "title": "Wi-Fi Extender Device Observation v1",
+  "description": "Redacted, versioned, point-in-time read-only observation for a managed network device.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "observationId",
+    "observedAt",
+    "device",
+    "status",
+    "evidence"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "observationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "observedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC RFC 3339 timestamp at which this observation was collected."
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["deviceId", "manufacturer", "model"],
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        },
+        "manufacturer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "hardwareRevision": {
+          "type": ["string", "null"],
+          "maxLength": 64
+        },
+        "firmware": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["overall", "currentMode", "upstreamConnection", "freshness"],
+      "properties": {
+        "overall": {
+          "enum": ["HEALTHY", "DEGRADED", "UNAVAILABLE", "UNKNOWN"]
+        },
+        "currentMode": {
+          "enum": ["ETHERNET", "WI_FI", "UNKNOWN", "UNAVAILABLE"]
+        },
+        "upstreamConnection": {
+          "enum": ["CONNECTED", "DISCONNECTED", "UNKNOWN", "UNAVAILABLE"]
+        },
+        "uptimeSeconds": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "freshness": {
+          "enum": ["FRESH", "STALE", "UNKNOWN"]
+        }
+      }
+    },
+    "topology": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["relationshipTrust"],
+      "properties": {
+        "siteId": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "upstreamDeviceId": {
+          "type": ["string", "null"],
+          "maxLength": 128
+        },
+        "relationshipTrust": {
+          "enum": ["CONTROLLER_REPORTED", "OPERATOR_DECLARED", "SIMULATION", "UNKNOWN"]
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "trustLevel", "transport", "limitations"],
+      "properties": {
+        "source": {
+          "enum": ["DEVICE_ENDPOINT", "GATEWAY_CONTROLLER", "OFFLINE_CATALOG", "SIMULATION"]
+        },
+        "trustLevel": {
+          "enum": ["ENDPOINT_REPORTED", "GATEWAY_VERIFIED", "SIMULATED", "UNKNOWN"]
+        },
+        "transport": {
+          "enum": ["HTTP", "HTTPS", "SNMP", "GATEWAY_API", "OFFLINE"]
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "fields": {
+      "type": "array",
+      "description": "Optional adapter-specific allowlisted fields. Never place raw endpoint content or secret/network identity data here.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "value", "reportedByEndpoint"],
+        "properties": {
+          "name": {
+            "enum": ["lanIpv4", "lanMask", "endpointMode"]
+          },
+          "value": {
+            "type": ["string", "null"],
+            "maxLength": 128
+          },
+          "reportedByEndpoint": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

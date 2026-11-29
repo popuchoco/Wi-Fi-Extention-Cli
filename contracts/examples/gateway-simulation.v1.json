@@ -1,0 +1,69 @@
+[
+  {
+    "schemaVersion": "1.0.0",
+    "observationId": "ebfd6d49-b2b7-4a94-83da-81f78791d92a",
+    "observedAt": "2026-11-28T20:00:00Z",
+    "device": {
+      "deviceId": "site-a-extender-01",
+      "manufacturer": "D-Link",
+      "model": "DAP-1325 Rev A",
+      "hardwareRevision": "Rev A",
+      "firmware": "SIMULATED"
+    },
+    "status": {
+      "overall": "UNKNOWN",
+      "currentMode": "WI_FI",
+      "upstreamConnection": "CONNECTED",
+      "uptimeSeconds": 3600,
+      "freshness": "FRESH"
+    },
+    "topology": {
+      "siteId": "site-a",
+      "upstreamDeviceId": "gateway-lab-01",
+      "relationshipTrust": "SIMULATION"
+    },
+    "evidence": {
+      "source": "SIMULATION",
+      "trustLevel": "SIMULATED",
+      "transport": "OFFLINE",
+      "limitations": ["Generated in memory for offline testing; no physical gateway or extender was queried."]
+    },
+    "fields": [
+      {"name": "endpointMode", "value": "WirelessRepeaterExtender", "reportedByEndpoint": false}
+    ]
+  },
+  {
+    "schemaVersion": "1.0.0",
+    "observationId": "e4cf7995-2770-4b15-a431-5402cefd3f8d",
+    "observedAt": "2026-11-28T20:00:00Z",
+    "device": {
+      "deviceId": "site-a-extender-02",
+      "manufacturer": "ZyXEL",
+      "model": "WRE2206 V1.00",
+      "hardwareRevision": null,
+      "firmware": "SIMULATED"
+    },
+    "status": {
+      "overall": "UNKNOWN",
+      "currentMode": "UNKNOWN",
+      "upstreamConnection": "CONNECTED",
+      "uptimeSeconds": null,
+      "freshness": "FRESH"
+    },
+    "topology": {
+      "siteId": "site-a",
+      "upstreamDeviceId": "gateway-lab-01",
+      "relationshipTrust": "SIMULATION"
+    },
+    "evidence": {
+      "source": "SIMULATION",
+      "trustLevel": "SIMULATED",
+      "transport": "OFFLINE",
+      "limitations": ["Generated in memory for offline testing; no physical gateway or extender was queried."]
+    },
+    "fields": [
+      {"name": "lanIpv4", "value": "192.168.1.2", "reportedByEndpoint": false},
+      {"name": "lanMask", "value": "255.255.255.0", "reportedByEndpoint": false}
+    ]
+  }
+]
