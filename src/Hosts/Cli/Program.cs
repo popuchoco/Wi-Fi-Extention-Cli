@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Text.Json;
+using WiFiExtender.Core;
 using WiFiExtender.Gateway.Simulation;
 
 internal static class Program
@@ -128,9 +129,10 @@ internal static class Program
                     options,
                     options.ContainsKey("--json"),
                     commandCancellation.Token),
-                "simulate-gateway" => ShowSimulatedGateway(
+                "simulate-gateway" => await ShowSimulatedGatewayAsync(
                     options.GetValueOrDefault("--scenario", "healthy"),
-                    options.ContainsKey("--json")),
+                    options.ContainsKey("--json"),
+                    commandCancellation.Token),
                 _ => UnknownCommand(command)
             };
         }
@@ -148,12 +150,16 @@ internal static class Program
 
     private static bool IsHelp(string value) => value is "-h" or "--help" or "help";
 
-    private static int ShowSimulatedGateway(string scenario, bool json)
+    private static async Task<int> ShowSimulatedGatewayAsync(
+        string scenario,
+        bool json,
+        CancellationToken cancellationToken)
     {
-        SimulatedGatewaySnapshot snapshot;
+        GatewaySnapshot snapshot;
         try
         {
-            snapshot = GatewaySimulation.CreateSnapshot(scenario);
+            var service = new GatewayStatusService(new GatewaySimulation(scenario));
+            snapshot = await service.GetTopologyAsync(cancellationToken);
         }
         catch (ArgumentOutOfRangeException exception)
         {

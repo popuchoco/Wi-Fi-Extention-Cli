@@ -13,6 +13,7 @@
     <Compile Include="src\Hosts\Cli\Program.cs" />
     <Compile Include="tests\OfflineDiagnostics\*.cs" />
     <ProjectReference Include="src\Adapters\LegacyHttp\WiFiExtender.Adapters.LegacyHttp.csproj" />
+    <ProjectReference Include="src\Core\WiFiExtender.Core.csproj" />
     <ProjectReference Include="src\Gateway\Simulation\WiFiExtender.Gateway.Simulation.csproj" />
   </ItemGroup>
 </Project>

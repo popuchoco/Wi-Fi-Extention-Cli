@@ -1,49 +1,33 @@
+using WiFiExtender.Core;
+
 namespace WiFiExtender.Gateway.Simulation;
-
-public sealed record SimulatedGatewaySnapshot(
-    string GatewayId,
-    string SiteId,
-    string Scenario,
-    DateTimeOffset ObservedAt,
-    IReadOnlyList<SimulatedDeviceObservation> Devices);
-
-public sealed record SimulatedDeviceObservation(
-    string DeviceId,
-    string Manufacturer,
-    string Model,
-    string? HardwareRevision,
-    string Firmware,
-    string CurrentMode,
-    string UpstreamConnection,
-    string Overall,
-    string Freshness,
-    long? UptimeSeconds,
-    string? EndpointMode,
-    string? LanIpv4,
-    string? LanMask);
 
 /// <summary>
 /// Creates deterministic, in-memory gateway snapshots for offline development and tests.
 /// This component contains no network client, DNS lookup, or device credential handling.
 /// </summary>
-public static class GatewaySimulation
+public sealed class GatewaySimulation(string scenario, DateTimeOffset? observedAt = null) : IGatewayStatusProvider
 {
-    public static SimulatedGatewaySnapshot CreateSnapshot(
-        string scenario,
-        DateTimeOffset? observedAt = null)
+    public Task<GatewaySnapshot> GetSnapshotAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(CreateSnapshot(scenario, observedAt));
+    }
+
+    public static GatewaySnapshot CreateSnapshot(string scenario, DateTimeOffset? observedAt = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scenario);
         var timestamp = (observedAt ?? DateTimeOffset.UtcNow).ToUniversalTime();
 
         return scenario.Trim().ToLowerInvariant() switch
         {
-            "healthy" => new SimulatedGatewaySnapshot(
+            "healthy" => new GatewaySnapshot(
                 "gateway-lab-01",
                 "site-a",
                 "healthy",
                 timestamp,
                 [
-                    new SimulatedDeviceObservation(
+                    new DeviceObservation(
                         "site-a-extender-01",
                         "D-Link",
                         "DAP-1325 Rev A",
@@ -57,7 +41,7 @@ public static class GatewaySimulation
                         "WirelessRepeaterExtender",
                         null,
                         null),
-                    new SimulatedDeviceObservation(
+                    new DeviceObservation(
                         "site-a-extender-02",
                         "ZyXEL",
                         "WRE2206 V1.00",
@@ -72,13 +56,13 @@ public static class GatewaySimulation
                         "192.168.1.2",
                         "255.255.255.0")
                 ]),
-            "partial" => new SimulatedGatewaySnapshot(
+            "partial" => new GatewaySnapshot(
                 "gateway-lab-01",
                 "site-a",
                 "partial",
                 timestamp,
                 [
-                    new SimulatedDeviceObservation(
+                    new DeviceObservation(
                         "site-a-extender-01",
                         "D-Link",
                         "DAP-1325 Rev A",
@@ -92,7 +76,7 @@ public static class GatewaySimulation
                         null,
                         null,
                         null),
-                    new SimulatedDeviceObservation(
+                    new DeviceObservation(
                         "site-a-extender-02",
                         "ZyXEL",
                         "WRE2206 V1.00",

@@ -21,14 +21,14 @@ MCP Server Host ────────┘              │
 
 | 模組 | 責任 | 不應承擔 |
 | --- | --- | --- |
-| `Core`（下一階段） | 設備識別、狀態/證據模型、能力與唯讀政策、adapter 介面 | HTTP、MCP、終端機互動 |
+| `Core`（本次完成） | 網關 snapshot/domain contract、唯讀 inventory/status/topology query service、ID/重複項驗證 | HTTP、MCP、終端機互動 |
 | `Adapters.LegacyHttp`（本次拆出） | 型號專屬解析、固定端點解析與釘選、回應大小/內容限制 | 任意目標、掃描、跨型號推測、原始頁面輸出 |
 | `Gateway.Simulation`（本次新增） | 以記憶體 fixture 模擬閘道、拓樸、正常/部分資料兩種情境 | 實體網路 I/O、模擬資料冒充實機 telemetry |
 | `Hosts.Cli`（本次整理） | 參數解析、互動確認、遮蔽帳密、文字呈現 | 直接實作設備協定 |
 | `Hosts.Mcp`（規格階段） | MCP tools/resources、身分驗證與傳輸設定 | 解析 HTML/HNAP、持有另一套設備邏輯 |
 | `Gateway.Connectors`（規格階段） | 接入閘道既有設備清冊、控制器 API 或標準化狀態服務 | 從閘道任意發起網路探測 |
 
-本次程式碼已將 CLI host、legacy HTTP adapters 和純記憶體 Gateway Simulation 拆成獨立 .NET 專案；現有自我測試仍由 CLI 專案載入，下一階段再改為獨立測試專案並加入 `Core`/正式 adapter 介面。模擬器不建立 `HttpClient`、不查 DNS、不使用帳密。這個過渡界線刻意保留目前的互動式安全流程，不改成背景自動登入。
+本次程式碼已將 CLI host、Core、legacy HTTP adapters 和純記憶體 Gateway Simulation 拆成獨立 .NET 專案；CLI 模擬指令透過共用 `GatewayStatusService` 讀取 `IGatewayStatusProvider`。現有自我測試仍由 CLI 專案載入，後續再改為獨立測試專案。模擬器不建立 `HttpClient`、不查 DNS、不使用帳密。這個過渡界線刻意保留目前的互動式安全流程，不改成背景自動登入。
 
 本機模擬指令：`dotnet run --project .\WiFiExtenderCli.csproj -- simulate-gateway --scenario healthy|partial --json`。`--self-test-gateway` 固定使用注入時間與記憶體資料，供無實機時執行離線驗證。
 

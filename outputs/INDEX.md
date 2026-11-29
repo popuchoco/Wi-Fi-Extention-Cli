@@ -3,6 +3,7 @@
 This repository now contains the first modularization/product-spec pass:
 
 - `src/Hosts/Cli` — CLI host
+- `src/Core` — shared gateway/status domain contracts and read-only query service
 - `src/Adapters/LegacyHttp` — isolated D-Link and ZyXEL legacy HTTP adapters
 - `src/Gateway/Simulation` — in-memory smart-gateway/topology simulator (`healthy` and `partial` scenarios)
 - `docs/` — architecture, product, and gateway/MCP integration specifications
