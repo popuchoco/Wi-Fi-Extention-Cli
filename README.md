@@ -132,3 +132,7 @@ Offline self-tests use fixtures, fake DNS, and fake HTTP handlers. They do not c
 - [D-Link GPL source support](https://tsd.dlink.com.tw/GPL.asp): source-code request information for GPL/LGPL components.
 
 The PDFs remain with the user and are not included in this repository.
+
+## License
+
+Project-authored source and documentation are licensed under Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party dependencies keep their own licenses and are not relicensed by this project. The MCP host's direct package dependencies are documented in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

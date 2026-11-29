@@ -48,6 +48,8 @@ jobs:
         run: |
           dotnet publish .\WiFiExtenderCli.csproj --configuration Release --runtime win-x64 --self-contained false --output .\artifacts\cli
           dotnet publish .\src\Hosts\Mcp\WiFiExtender.Mcp.csproj --configuration Release --runtime win-x64 --self-contained false --output .\artifacts\mcp
+          Copy-Item .\LICENSE, .\NOTICE -Destination .\artifacts\cli
+          Copy-Item .\LICENSE, .\NOTICE, .\THIRD-PARTY-NOTICES.md -Destination .\artifacts\mcp
           Compress-Archive -Path .\artifacts\cli\* -DestinationPath .\artifacts\WiFiExtenderCli-win-x64.zip
           Compress-Archive -Path .\artifacts\mcp\* -DestinationPath .\artifacts\WiFiExtenderMcp-win-x64.zip
           Get-FileHash .\artifacts\WiFiExtenderCli-win-x64.zip -Algorithm SHA256 | Format-List | Out-File .\artifacts\SHA256SUMS.txt -Append

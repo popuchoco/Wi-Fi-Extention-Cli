@@ -135,3 +135,7 @@ GitHub Actions 會使用 .NET 10 建置 CLI/Adapter 專案並執行以上兩組�
 - [D-Link GPL source support](https://tsd.dlink.com.tw/GPL.asp)：D-Link 提供的 GPL／LGPL 原始碼申請資訊。
 
 兩份 PDF 由使用者保管，未複製到此 repo。
+
+## 授權
+
+本專案自行撰寫的原始碼與文件採 Apache-2.0 授權，詳見 [LICENSE](LICENSE) 與 [NOTICE](NOTICE)。第三方相依套件仍依各自授權條款使用，不因本專案授權而重新授權；MCP Host 的直接套件相依資訊列於 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
