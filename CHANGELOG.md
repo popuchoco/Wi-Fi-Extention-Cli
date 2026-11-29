@@ -12,6 +12,9 @@ Notable project changes are recorded here. This repository is not yet declaring 
 - Read-only MCP tools over simulation data and stdio client integration checks.
 - CI validation for offline adapter checks, generated simulation output, MCP tool discovery/calls, and contract examples.
 - A tag-triggered Windows x64 packaging workflow and security policy.
+- Core snapshot validation for required fields, v1 status values, identifier format/uniqueness, and non-negative uptime.
+- Separate CLI command handlers for legacy live reads, discovery probes, and offline gateway simulation.
+- A prominent README callout clarifying the MCP/simulation-only boundary and preserving single-environment device observations.
 
 ### Security and scope
 

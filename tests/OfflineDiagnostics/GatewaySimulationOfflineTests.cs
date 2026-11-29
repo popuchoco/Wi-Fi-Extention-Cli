@@ -63,8 +63,51 @@ internal static class GatewaySimulationOfflineTests
         }
 
         True(duplicateRejected, "duplicate device ids rejected");
+
+        await InvalidSnapshotRejectedAsync(
+            null!,
+            "null snapshot rejected");
+        await InvalidSnapshotRejectedAsync(
+            healthy with { GatewayId = " " },
+            "blank gateway identifier rejected");
+        await InvalidSnapshotRejectedAsync(
+            healthy with { SiteId = " " },
+            "blank site identifier rejected");
+        await InvalidSnapshotRejectedAsync(
+            healthy with { ObservedAt = default },
+            "default observation timestamp rejected");
+        await InvalidSnapshotRejectedAsync(
+            healthy with { Devices = null! },
+            "missing device collection rejected");
+        await InvalidSnapshotRejectedAsync(
+            healthy with { Devices = [healthy.Devices[0] with { Manufacturer = " " }] },
+            "blank required device field rejected");
+        await InvalidSnapshotRejectedAsync(
+            healthy with { Devices = [healthy.Devices[0] with { DeviceId = "invalid id" }] },
+            "device id outside the observation contract rejected");
+        await InvalidSnapshotRejectedAsync(
+            healthy with { Devices = [healthy.Devices[0] with { UptimeSeconds = -1 }] },
+            "negative uptime rejected");
+        await InvalidSnapshotRejectedAsync(
+            healthy with { Devices = [healthy.Devices[0] with { Freshness = "RECENT" }] },
+            "unknown freshness value rejected");
+
         Console.WriteLine("Gateway simulation offline diagnostics: PASS (in-memory fixtures; no gateway/device network calls).");
         return 0;
+    }
+
+    private static async Task InvalidSnapshotRejectedAsync(GatewaySnapshot snapshot, string label)
+    {
+        try
+        {
+            _ = await new GatewayStatusService(new FixedSnapshotProvider(snapshot)).GetTopologyAsync();
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException($"{label}: expected an invalid snapshot to be rejected.");
     }
 
     private static void Equal<T>(T expected, T actual, string label)

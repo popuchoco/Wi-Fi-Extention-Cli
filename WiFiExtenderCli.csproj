@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="src\Hosts\Cli\Program.cs" />
+    <Compile Include="src\Hosts\Cli\*.cs" />
     <Compile Include="tests\OfflineDiagnostics\*.cs" />
     <ProjectReference Include="src\Adapters\LegacyHttp\WiFiExtender.Adapters.LegacyHttp.csproj" />
     <ProjectReference Include="src\Core\WiFiExtender.Core.csproj" />

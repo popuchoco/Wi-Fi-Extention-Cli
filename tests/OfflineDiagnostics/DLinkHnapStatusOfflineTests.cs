@@ -223,23 +223,23 @@ internal static class DLinkHnapStatusOfflineTests
 
     private static Task TestModelHintsAsync()
     {
-        var noHint = Program.IdentifyModelHint("ordinary page");
+        var noHint = DeviceDiscoveryCommand.IdentifyModelHint("ordinary page");
         Equal<string?>(null, noHint.Name, "no marker name");
         Equal("NO_HINT", noHint.Assessment, "no marker assessment");
 
-        var dapHint = Program.IdentifyModelHint("DAP-1325");
+        var dapHint = DeviceDiscoveryCommand.IdentifyModelHint("DAP-1325");
         Equal("D-Link DAP-1325", dapHint.Name, "DAP marker name");
         Equal("UNAUTHENTICATED_HEURISTIC_ONLY", dapHint.Assessment, "DAP marker assessment");
 
-        var wreHint = Program.IdentifyModelHint("WRE2206");
+        var wreHint = DeviceDiscoveryCommand.IdentifyModelHint("WRE2206");
         Equal("ZyXEL WRE2206", wreHint.Name, "WRE marker name");
         Equal("UNAUTHENTICATED_HEURISTIC_ONLY", wreHint.Assessment, "WRE marker assessment");
 
-        var ambiguous = Program.IdentifyModelHint("DAP-1325 and WRE2206");
+        var ambiguous = DeviceDiscoveryCommand.IdentifyModelHint("DAP-1325 and WRE2206");
         Equal<string?>(null, ambiguous.Name, "ambiguous marker name");
         Equal("AMBIGUOUS_MARKERS", ambiguous.Assessment, "ambiguous marker assessment");
 
-        var incidental = Program.IdentifyModelHint("<!-- incidental DAP-1325 documentation comment -->");
+        var incidental = DeviceDiscoveryCommand.IdentifyModelHint("<!-- incidental DAP-1325 documentation comment -->");
         Equal("D-Link DAP-1325", incidental.Name, "incidental marker name");
         Equal("UNAUTHENTICATED_HEURISTIC_ONLY", incidental.Assessment, "incidental marker remains heuristic only");
         return Task.CompletedTask;

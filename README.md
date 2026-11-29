@@ -12,6 +12,8 @@ The repository is organized into CLI, Core, legacy HTTP adapter, simulation gate
 
 An MCP stdio server is implemented against simulation data only; it cannot perform non-interactive live-device reads. Current live reads remain opt-in, interactive CLI operations because the supported devices use unauthenticated HTTP management endpoints.
 
+> **Current integration boundary:** MCP serves in-memory simulated data only; no physical smart-gateway connector is implemented. Live device reads are available only through the explicitly confirmed, interactive CLI.
+
 The in-memory gateway simulator does not require hardware and never opens a network connection:
 
 ```powershell
@@ -88,7 +90,7 @@ dotnet run --project .\WiFiExtenderCli.csproj -- discover --model wre2206 --targ
 - Accepts only HTTP 200 `text/html`, with a 256 KiB response limit. The parser requires exact unique fields and only permits ASCII space, tab, CR, or LF at field boundaries. It does not execute JavaScript or output the raw page or error body.
 - The output whitelist excludes SSIDs, Wi-Fi/RADIUS keys, security settings, MAC addresses, RSSI, scan results, and client/station details. The full `/home.asp` response still contains SSID and client information; the CLI must receive that page to read its status fields.
 
-## Known Device Observations
+## Known Device Observations (Single Device and Network Environment)
 
 The following observations are from one device and network environment on each date. They do not establish compatibility with other units, firmware versions, or network topologies.
 

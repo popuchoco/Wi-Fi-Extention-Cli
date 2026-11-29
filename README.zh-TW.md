@@ -12,6 +12,8 @@ Repo 現已分成 CLI、Core、Legacy HTTP Adapter、Gateway Simulation 與 MCP 
 
 MCP stdio Server 已完成，但目前只提供模擬資料，不會執行非互動的實機查詢。支援設備的管理端點使用未驗證 HTTP，因此即時讀取仍限於明確 opt-in 的互動式 CLI。
 
+> **目前整合邊界：** MCP 僅提供記憶體內模擬資料，尚未實作實體智慧網路閘道 Connector；實機狀態讀取只透過明確確認的互動式 CLI。
+
 不需要實體閘道即可使用記憶體內模擬器；它不會開啟網路連線，也不會查詢實機：
 
 ```powershell
@@ -90,7 +92,7 @@ dotnet run --project .\WiFiExtenderCli.csproj -- discover --model wre2206 --targ
 - 只接受 HTTP 200 `text/html`，回應本文上限 256 KiB。解析器只接受精確且唯一的欄位與明確的 ASCII 空格、Tab、CR、LF 分隔；不執行 JavaScript，也不輸出原始頁面或錯誤本文。
 - 輸出白名單不含 SSID、Wi-Fi／RADIUS 金鑰、安全設定、MAC、RSSI、掃描網路或用戶端明細。完整 `/home.asp` 回應仍含 SSID 與用戶端資訊，程式需接收該頁才能讀取狀態。
 
-## 已知實機觀察
+## 已知實機觀察（單一設備個體與網路環境）
 
 以下為特定日期、單一設備與網路環境的觀察，不代表其他設備個體、韌體版本或網路拓樸。
 
