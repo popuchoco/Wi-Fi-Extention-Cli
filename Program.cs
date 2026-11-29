@@ -25,11 +25,22 @@ internal static class Program
             "1234",
             ["http://zyxelsetup/", "http://192.168.1.2/"],
             ["Universal Repeater (model-defined)"],
-            "Firmware analysis found a server-rendered connection indicator on /home.asp, but this CLI does not read it yet. sysOPMode=2 is hard-coded UI metadata and does not identify the current device mode.")
+            "Use 'status --model wre2206 --live' for an opt-in endpoint-reported read. Current mode remains UNKNOWN because sysOPMode=2 is hard-coded UI metadata, not live mode evidence.")
     ];
 
     public static async Task<int> Main(string[] args)
     {
+        if (args.Length > 0 && args[0].Equals("--self-test-wre", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args.Length != 1)
+            {
+                Console.Error.WriteLine("Argument error: --self-test-wre does not accept other options.");
+                return 2;
+            }
+
+            return await Wre2206StatusOfflineTests.RunAsync();
+        }
+
         if (args.Length > 0 && args[0].Equals("--self-test-dap", StringComparison.OrdinalIgnoreCase))
         {
             if (args.Length != 1)
@@ -82,7 +93,7 @@ internal static class Program
             {
                 "defaults" => ShowDefaults(selected, options.ContainsKey("--json")),
                 "modes" => ShowModes(selected, options.ContainsKey("--json")),
-                "status" when options.ContainsKey("--live") => await ShowLiveDapStatusAsync(
+                "status" when options.ContainsKey("--live") => await ShowLiveStatusAsync(
                     modelOption,
                     options,
                     commandCancellation.Token),
@@ -108,6 +119,29 @@ internal static class Program
     }
 
     private static bool IsHelp(string value) => value is "-h" or "--help" or "help";
+
+    private static Task<int> ShowLiveStatusAsync(
+        string modelOption,
+        IReadOnlyDictionary<string, string> options,
+        CancellationToken cancellationToken) =>
+        modelOption.ToLowerInvariant() switch
+        {
+            "dap1325" or "dap-1325" or "dlink" => ShowLiveDapStatusAsync(
+                modelOption,
+                options,
+                cancellationToken),
+            "wre2206" or "zyxel" => ShowLiveWreStatusAsync(
+                modelOption,
+                options,
+                cancellationToken),
+            _ => Task.FromResult(LiveStatusModelError())
+        };
+
+    private static int LiveStatusModelError()
+    {
+        Console.Error.WriteLine("Live status requires --model dap1325 or --model wre2206.");
+        return 2;
+    }
 
     private static int ShowDefaults(IReadOnlyList<DeviceProfile> selected, bool json)
     {
@@ -261,6 +295,120 @@ internal static class Program
         catch (InvalidOperationException)
         {
             Console.Error.WriteLine("DAP live status stopped: interactive console input was unavailable, cancelled, or too long.");
+            return 1;
+        }
+        finally
+        {
+            if (confirmationChars is not null)
+            {
+                Array.Clear(confirmationChars);
+            }
+
+            if (passwordChars is not null)
+            {
+                Array.Clear(passwordChars);
+            }
+
+            if (passwordUtf8 is not null)
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(passwordUtf8);
+            }
+        }
+    }
+
+    private static async Task<int> ShowLiveWreStatusAsync(
+        string modelOption,
+        IReadOnlyDictionary<string, string> options,
+        CancellationToken cancellationToken)
+    {
+        if (!string.Equals(modelOption, "wre2206", StringComparison.OrdinalIgnoreCase) ||
+            !options.ContainsKey("--model"))
+        {
+            Console.Error.WriteLine("Live WRE status requires exactly: status --model wre2206 --live");
+            return 2;
+        }
+
+        if (options.ContainsKey("--json"))
+        {
+            Console.Error.WriteLine("Live status does not support --json because confirmation and a hidden password prompt are required.");
+            return 2;
+        }
+
+        if (options.ContainsKey("--target"))
+        {
+            Console.Error.WriteLine("Live WRE status uses only zyxelsetup; --target is not allowed.");
+            return 2;
+        }
+
+        IPAddress address;
+        try
+        {
+            address = await Wre2206Status.ResolveTargetAsync(cancellationToken);
+        }
+        catch (WreStatusException exception)
+        {
+            Console.Error.WriteLine($"WRE live status stopped: {exception.Message}");
+            return 1;
+        }
+
+        Console.WriteLine("ZyXEL WRE2206 V1.00 live status (read-only)");
+        Console.WriteLine($"  Hostname: {Wre2206Status.Hostname}");
+        Console.WriteLine($"  Pinned IPv4: {address}");
+        Console.WriteLine("  HTTP Basic warning: unencrypted HTTP sends a cleartext-equivalent, replayable Basic credential; the peer is unauthenticated, so a LAN attacker can capture credentials or impersonate the endpoint.");
+        Console.WriteLine("  The result will be an unverified endpoint report, not proof of device identity or real-device behavior.");
+        Console.WriteLine("  Memory warning: mutable password, credential, and response buffers are cleared best-effort only; the immutable Base64 credential and HTTP header may remain until reclaimed and may appear in process/crash dumps, debuggers, profilers, or diagnostics.");
+        Console.WriteLine("  Do not run a live read on an untrusted/shared machine or network, or collect dumps/diagnostics during it.");
+
+        char[]? confirmationChars = null;
+        char[]? passwordChars = null;
+        byte[]? passwordUtf8 = null;
+        try
+        {
+            confirmationChars = await ReadConsoleCharsAsync(
+                "Continue for this run only? Type Y and press Enter: ",
+                hidden: false,
+                maximumLength: 1,
+                cancellationToken);
+            var confirmed = confirmationChars.Length == 1 &&
+                            (confirmationChars[0] == 'Y' || confirmationChars[0] == 'y');
+            if (!confirmed)
+            {
+                Console.WriteLine("Stopped before password entry or any HTTP GET.");
+                return 1;
+            }
+
+            Array.Clear(confirmationChars);
+            confirmationChars = null;
+            passwordChars = await ReadConsoleCharsAsync(
+                "Administrator password (hidden; username is fixed as admin): ",
+                hidden: true,
+                maximumLength: 1024,
+                cancellationToken);
+            passwordUtf8 = Wre2206Status.EncodePassword(passwordChars);
+            using IWre2206Transport transport = new Wre2206HttpTransport(address);
+            var result = await Wre2206Status.ReadStatusAsync(
+                transport,
+                passwordUtf8,
+                cancellationToken);
+            passwordUtf8 = null; // ReadStatusAsync cleared the owned buffer.
+
+            Console.WriteLine("ZyXEL WRE2206 V1.00");
+            Console.WriteLine($"  Firmware: {result.Firmware}");
+            Console.WriteLine($"  Uptime: {result.Uptime}");
+            Console.WriteLine($"  LAN IPv4: {result.LanIpv4}");
+            Console.WriteLine($"  LAN mask: {result.LanMask}");
+            Console.WriteLine($"  Upstream connection: {result.UpstreamConnection}");
+            Console.WriteLine("  Current mode: UNKNOWN");
+            return 0;
+        }
+        catch (WreStatusException exception)
+        {
+            Console.Error.WriteLine($"WRE live status stopped: {exception.Message}");
+            return 1;
+        }
+        catch (InvalidOperationException)
+        {
+            Console.Error.WriteLine("WRE live status stopped: interactive console input was unavailable, cancelled, or too long.");
             return 1;
         }
         finally
@@ -664,13 +812,15 @@ internal static class Program
         Console.WriteLine("  wifi-extender-cli modes    [--model all|dap1325|wre2206] [--json]");
         Console.WriteLine("  wifi-extender-cli status   [--model all|dap1325|wre2206] [--json]");
         Console.WriteLine("  wifi-extender-cli status   --model dap1325 --live");
+        Console.WriteLine("  wifi-extender-cli status   --model wre2206 --live");
         Console.WriteLine("  wifi-extender-cli discover [--model all|dap1325|wre2206] [--target http://host-or-private-ip/] [--json]");
         Console.WriteLine("  wifi-extender-cli --self-test-dap");
+        Console.WriteLine("  wifi-extender-cli --self-test-wre");
         Console.WriteLine();
         Console.WriteLine("Discovery probes only documented targets (or one exact target you provide) with unauthenticated GET /.");
         Console.WriteLine("It refuses redirects, non-HTTP targets, non-RFC1918 IPv4, and ambiguous host resolution.");
-        Console.WriteLine("Without --live, current status remains UNKNOWN. DAP live status is opt-in and endpoint-reported over unauthenticated HTTP.");
-        Console.WriteLine("--self-test-dap is a developer-only offline diagnostic; it performs no DNS or HTTP and needs no password.");
+        Console.WriteLine("Without --live, current status remains UNKNOWN. Live status is opt-in; DAP uses HNAP and WRE uses HTTP Basic, and neither authenticates the device endpoint.");
+        Console.WriteLine("--self-test-dap and --self-test-wre are developer-only offline diagnostics; they perform no real DNS or HTTP and need no password.");
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
