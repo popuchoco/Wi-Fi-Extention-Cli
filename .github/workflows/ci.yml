@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install contract validator
-        run: python -m pip install --disable-pip-version-check jsonschema==4.26.0
+        run: python -m pip install --disable-pip-version-check -r .\requirements-dev.txt
       - name: Build
         run: dotnet build .\WiFiExtenderCli.csproj --configuration Release
       - name: Build MCP stdio host
@@ -41,4 +41,6 @@ jobs:
         shell: bash
         run: dotnet run --project ./WiFiExtenderCli.csproj --configuration Release --no-build -- simulate-gateway --scenario partial --json | python ./tests/validate_contracts.py --stdin
       - name: Exercise MCP stdio tools against offline simulation
-        run: dotnet run --project .\tests\McpIntegration\WiFiExtender.Mcp.IntegrationTests.csproj --configuration Release --no-build -- .\src\Hosts\Mcp\bin\Release\net10.0\WiFiExtender.Mcp.dll
+        run: dotnet run --project .\tests\McpIntegration\WiFiExtender.Mcp.IntegrationTests.csproj --configuration Release --no-build -- .\src\Hosts\Mcp\bin\Release\net10.0\WiFiExtender.Mcp.dll .\mcp-integration-output.json
+      - name: Validate MCP tool observation output
+        run: python .\tests\validate_contracts.py .\mcp-integration-output.json

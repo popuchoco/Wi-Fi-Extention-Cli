@@ -8,9 +8,9 @@
 
 ## 產品架構
 
-Repo 現已分成 CLI Host 與獨立 Legacy HTTP Adapter 專案。詳見[架構規格](docs/architecture.zh-TW.md)、[產品規格](docs/product-spec.zh-TW.md)、[閘道/MCP 整合規格](docs/mcp-gateway-integration.zh-TW.md)，以及版本化的[設備觀測 JSON Schema](contracts/device-observation.v1.schema.json)。
+Repo 現已分成 CLI、Core、Legacy HTTP Adapter、Gateway Simulation 與 MCP Host 專案。詳見[架構規格](docs/architecture.zh-TW.md)、[產品規格](docs/product-spec.zh-TW.md)、[閘道/MCP 整合規格](docs/mcp-gateway-integration.zh-TW.md)、[發佈流程](docs/release-process.zh-TW.md)、[安全政策](SECURITY.md)，以及版本化的[設備觀測 JSON Schema](contracts/device-observation.v1.schema.json)。
 
-閘道與 MCP 文件定義的是目標整合邊界，不代表非互動 MCP 即時讀取已完成。支援設備的管理端點使用未驗證 HTTP，因此即時讀取仍限於明確 opt-in 的互動式 CLI。
+MCP stdio Server 已完成，但目前只提供模擬資料，不會執行非互動的實機查詢。支援設備的管理端點使用未驗證 HTTP，因此即時讀取仍限於明確 opt-in 的互動式 CLI。
 
 不需要實體閘道即可使用記憶體內模擬器；它不會開啟網路連線，也不會查詢實機：
 

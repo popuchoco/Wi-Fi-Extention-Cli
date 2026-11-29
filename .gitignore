@@ -1,5 +1,10 @@
 **/bin/
 **/obj/
+**/TestResults/
+**/__pycache__/
 /work/
+/artifacts/
+/.vs/
+/.venv/
 *.user
 *.suo

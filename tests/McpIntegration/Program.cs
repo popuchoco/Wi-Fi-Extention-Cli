@@ -1,9 +1,9 @@
 using ModelContextProtocol.Client;
 using System.Text.Json;
 
-if (args.Length != 1)
+if (args.Length is < 1 or > 2)
 {
-    Console.Error.WriteLine("Usage: WiFiExtender.Mcp.IntegrationTests <path-to-WiFiExtender.Mcp.dll>");
+    Console.Error.WriteLine("Usage: WiFiExtender.Mcp.IntegrationTests <path-to-WiFiExtender.Mcp.dll> [observations-json-output]");
     return 2;
 }
 
@@ -68,6 +68,11 @@ try
         {
             ValidateObservation(observation);
         }
+    }
+
+    if (args.Length == 2)
+    {
+        File.WriteAllText(Path.GetFullPath(args[1]), topology);
     }
 
     var missing = await client.CallToolAsync(

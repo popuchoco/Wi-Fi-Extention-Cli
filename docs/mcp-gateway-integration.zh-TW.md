@@ -10,7 +10,7 @@ MCP Host 以子程序啟動 `WiFiExtender.Mcp`，透過 stdio 與 MCP server 溝
 
 由智慧網路閘道內的 MCP server 綁定受控介面，服務 NOC/Agent。僅部署於管理平面；要求 TLS、OAuth 2.1/網關工作負載身份、租戶與設備 ACL、審計、速率限制、請求大小限制、明確 Host/CORS 設定和 network egress allowlist。不可把舊 extender 管理頁直接暴露到 agent/公網，也不可將 MCP endpoint 反向代理成任意 HTTP。
 
-目前 host 使用官方 .NET MCP SDK 的 `ModelContextProtocol` stdio/DI 套件；HTTP transport 尚未實作。MCP tool annotations 是 host UX 的風險提示，不是權限控制或安全邊界。
+目前 host 使用官方 .NET MCP SDK `ModelContextProtocol` 2.4.0 的 stdio/DI 套件，版本由 `Directory.Packages.props` 鎖定；HTTP transport 尚未實作。實作依據：[官方 C# SDK Getting Started](https://github.com/modelcontextprotocol/csharp-sdk/blob/main/docs/concepts/getting-started.md)、[Tools/structured content 文件](https://github.com/modelcontextprotocol/csharp-sdk/blob/main/docs/concepts/tools/tools.md)。MCP tool annotations 是 host UX 的風險提示，不是權限控制或安全邊界。
 
 ## Tools（v1）
 

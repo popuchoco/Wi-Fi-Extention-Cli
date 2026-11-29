@@ -8,9 +8,9 @@ Offline commands do not connect to devices. Live reads require interactive confi
 
 ## Product Architecture
 
-The repository is organized as a CLI host plus a separate legacy HTTP adapter library. See the [architecture](docs/architecture.zh-TW.md), [product specification](docs/product-spec.zh-TW.md), [gateway/MCP integration contract](docs/mcp-gateway-integration.zh-TW.md), and the versioned [device observation JSON Schema](contracts/device-observation.v1.schema.json).
+The repository is organized into CLI, Core, legacy HTTP adapter, simulation gateway, and MCP host projects. See the [architecture](docs/architecture.zh-TW.md), [product specification](docs/product-spec.zh-TW.md), [gateway/MCP integration contract](docs/mcp-gateway-integration.zh-TW.md), [release process](docs/release-process.zh-TW.md), and the versioned [device observation JSON Schema](contracts/device-observation.v1.schema.json). Security scope is in [SECURITY.md](SECURITY.md).
 
-The gateway and MCP documents define the target integration boundary; they do not claim that a non-interactive MCP live-read server is implemented. Current live reads remain opt-in, interactive CLI operations because the supported devices use unauthenticated HTTP management endpoints.
+An MCP stdio server is implemented against simulation data only; it cannot perform non-interactive live-device reads. Current live reads remain opt-in, interactive CLI operations because the supported devices use unauthenticated HTTP management endpoints.
 
 The in-memory gateway simulator does not require hardware and never opens a network connection:
 
