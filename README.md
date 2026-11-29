@@ -27,6 +27,12 @@ $env:WIFI_EXTENDER_SIMULATION_SCENARIO = "partial"
 dotnet run --project .\src\Hosts\Mcp\WiFiExtender.Mcp.csproj
 ```
 
+The MCP integration smoke test launches that server as a child process and checks tool discovery/calls entirely over stdio:
+
+```powershell
+dotnet run --project .\tests\McpIntegration\WiFiExtender.Mcp.IntegrationTests.csproj -- .\src\Hosts\Mcp\bin\Debug\net10.0\WiFiExtender.Mcp.dll
+```
+
 ## Quick Start
 
 Requirements: Windows PowerShell or another interactive local terminal, and the .NET 10 SDK.

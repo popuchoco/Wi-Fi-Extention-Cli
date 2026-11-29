@@ -24,6 +24,8 @@ jobs:
         run: dotnet build .\WiFiExtenderCli.csproj --configuration Release
       - name: Build MCP stdio host
         run: dotnet build .\src\Hosts\Mcp\WiFiExtender.Mcp.csproj --configuration Release
+      - name: Build MCP stdio integration test client
+        run: dotnet build .\tests\McpIntegration\WiFiExtender.Mcp.IntegrationTests.csproj --configuration Release
       - name: D-Link offline diagnostics
         run: dotnet run --project .\WiFiExtenderCli.csproj --configuration Release --no-build -- --self-test-dap
       - name: ZyXEL offline diagnostics
@@ -38,3 +40,5 @@ jobs:
       - name: Validate partial simulated gateway output
         shell: bash
         run: dotnet run --project ./WiFiExtenderCli.csproj --configuration Release --no-build -- simulate-gateway --scenario partial --json | python ./tests/validate_contracts.py --stdin
+      - name: Exercise MCP stdio tools against offline simulation
+        run: dotnet run --project .\tests\McpIntegration\WiFiExtender.Mcp.IntegrationTests.csproj --configuration Release --no-build -- .\src\Hosts\Mcp\bin\Release\net10.0\WiFiExtender.Mcp.dll

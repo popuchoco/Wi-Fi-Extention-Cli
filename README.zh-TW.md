@@ -29,6 +29,12 @@ dotnet run --project .\src\Hosts\Mcp\WiFiExtender.Mcp.csproj
 
 請由支援 stdio 的 MCP Host 啟動此命令；直接執行時會等待 MCP protocol 訊息。
 
+MCP 整合自我測試會以子程序啟動這個 Server，透過 stdio 驗證 tool discovery/call，全程只用模擬資料：
+
+```powershell
+dotnet run --project .\tests\McpIntegration\WiFiExtender.Mcp.IntegrationTests.csproj -- .\src\Hosts\Mcp\bin\Debug\net10.0\WiFiExtender.Mcp.dll
+```
+
 ## 快速開始
 
 需求：Windows PowerShell 或其他可互動的本機終端機，以及 .NET 10 SDK。

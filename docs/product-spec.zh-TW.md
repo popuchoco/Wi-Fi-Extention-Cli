@@ -21,6 +21,7 @@
 | Adapter 專案邊界 | host 與舊 HTTP 驅動分離 | 本次完成 |
 | Core query service | Inventory/status/topology 共用服務與 Gateway provider 介面 | 本次完成 |
 | MCP stdio Server | `wifi_list_devices`, `wifi_get_device_status`, `wifi_get_topology`，僅模擬資料 | 本次完成；沒有實體網路 I/O |
+| MCP stdio 整合測試 | 以官方 client 呼叫三個工具並驗證 unknown ID 錯誤 | 本次完成；CI 不需硬體 |
 | 閘道離線模擬器 | 記憶體內產生健康/部分資料拓樸與標準 observation | 本次完成；不需要實體 gateway |
 | 正式 JSON observation | 按契約版本輸出安全欄位 | 規格完成，待 service/API 實作 |
 | 智慧網關 connector | 將閘道/控制器可信清冊轉換為標準 observation | 下一階段 |
@@ -56,7 +57,7 @@
 1. **M1 — 模組底座/契約/離線模擬 ✅**：拆出 CLI Host、Legacy HTTP Adapter、Gateway Simulation；建立 observation v1 schema、`healthy`/`partial` 模擬情境和 CI 離線驗證。
 2. **M2 — Core/Connector 邊界 ✅**：建立共用 domain/application service 與 `IGatewayStatusProvider`；CLI 與 simulation 都經同一 service，測試清冊查詢、拓樸關聯、未知/過期狀態、無效 ID 和重複 ID。
 3. **M3 — MCP stdio Server ✅**：使用官方 .NET MCP SDK，僅以模擬資料提供 `wifi_list_devices`、`wifi_get_device_status`、`wifi_get_topology` 等唯讀工具；不連實體設備。
-4. **M4 — MCP/契約整合測試**：以本機 stdio client/fixture 驗證 tools/list、tools/call、輸出 schema、錯誤與部分資料；MCP 沒有任何寫入/任意 URL 工具。
+4. **M4 — MCP/契約整合測試 ✅**：以本機 stdio client/fixture 驗證 tools/list、tools/call、輸出 schema、錯誤與部分資料；MCP 沒有任何寫入/任意 URL 工具。
 5. **M5 — 發佈與維運就緒**：整理版本/套件/安裝文件、CI 與安全政策；Streamable HTTP 只留部署規格，需日後完成身分驗證/ACL/審計檢查後才能啟用。
 
 五個里程碑以一個 milestone、一個本地 Git commit 的節奏逐輪完成；不推送遠端。缺少實體閘道不會阻擋 M1–M4，所有 gateway/MCP 驗證都用 `SIMULATION` 來源的離線資料。

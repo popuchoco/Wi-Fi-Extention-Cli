@@ -42,6 +42,8 @@ MCP Host 以子程序啟動 `WiFiExtender.Mcp`，透過 stdio 與 MCP server 溝
 
 所有 URI 以 `deviceId/siteId` inventory key 查詢；URI 中不得嵌入 IP、hostname、username、密碼或查詢任意 URL 的參數。Resource 內容可能過期，必須含 `observedAt` 和 `freshness`。
 
+MCP integration smoke test 以官方 .NET MCP client 啟動 stdio 子程序、列舉三個 tools、呼叫清冊/狀態/拓樸並驗證 unknown device 錯誤。測試固定選 `partial` scenario，不需要實體閘道；tool 結果包含 `SIMULATION`/`SIMULATED` 標記。
+
 ## 輸入/輸出範例
 
 ```json
