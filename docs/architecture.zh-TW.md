@@ -88,3 +88,11 @@ public interface IDeviceStatusAdapter
 - adapter ID 採穩定字串，例如 `dlink.dap1325-reva.legacy-http`；硬體版與韌體範圍不是模糊 wildcard。
 - 新設備支援必須附上 fixture 測試、欄位證據來源、限制和韌體版本矩陣。實機觀測需記錄測試日期與網路拓樸，不能視為廠商正式 API 規格。
 - MCP 工具名稱/輸入輸出是公開 API；只可在次版本增加可選欄位/工具，重大語義變更以 server/toolset 版本公告。
+
+## 持續觀察（非阻斷）
+
+1. **Live 與 normalized observation 的轉換層：**目前 live CLI 仍以互動方式輸出設備專屬文字；simulation/MCP 則使用 `DeviceObservation` 與 v1 schema。這是現階段的刻意邊界。若未來要讓 live 結果輸出契約，應在 adapter/service 邊界新增轉換層並帶上來源、信任等級與限制，不要把 CLI 文字輸出直接當成結構化證據；互動確認與既有安全限制不變。
+2. **Core 與 JSON Schema 同步：**必要欄位、長度、狀態值目前同時由 Core 驗證與 JSON Schema 描述。新增/變更欄位時必須同步更新兩者與 fixture/CI 驗證；目前保留 Python Schema validator，不為純 .NET 執行環境額外引入驗證器。
+3. **Observation ID 的生命週期：**MCP `ToObservation` 目前在輸出轉換時產生新 GUID，對合成資料可接受。若接入真實觀測，應由取得/正規化觀測的 provider 或 service 建立一次 ID，並讓 CLI/MCP 等呈現層沿用；是否跨重複讀取維持相同 ID，需依觀測時間與去重需求另定。
+4. **CLI 命令註冊：**`Program.cs` 已把 live、discovery、simulation 執行流程分派到獨立 handler，但仍負責參數解析、選項檢查與 model 選擇。若命令數持續增加，再抽成 declarative command registry/parser；目前不阻擋發佈。
+5. **Legacy HTTP 安全性：**後續拆分仍須保留固定 hostname/路徑、唯一 RFC1918 IPv4 與 IP pinning、拒絕 redirect、不重試、互動確認及秘密緩衝區 best-effort 清除；需以現有離線測試防止回歸。

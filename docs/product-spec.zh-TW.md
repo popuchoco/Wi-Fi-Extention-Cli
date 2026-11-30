@@ -60,4 +60,4 @@
 4. **M4 — MCP/契約整合測試 ✅**：以本機 stdio client/fixture 驗證 tools/list、tools/call、輸出 schema、錯誤與部分資料；MCP 沒有任何寫入/任意 URL 工具。CI 將 MCP tool 輸出的 topology JSON 另送 JSON Schema validator。
 5. **M5 — 發佈與維運就緒 ✅**：整理版本/套件/安裝文件、CI、安全政策和 tag-triggered Windows x64 packaging workflow；Streamable HTTP 只留部署規格，需日後完成身分驗證/ACL/審計檢查後才能啟用。
 
-五個里程碑以一個 milestone、一個本地 Git commit 的節奏逐輪完成；不推送遠端。缺少實體閘道不會阻擋 M1–M4，所有 gateway/MCP 驗證都用 `SIMULATION` 來源的離線資料。
+五個里程碑各自以獨立 commit 完成，後續維護修正另行提交；目前成果已推送至 GitHub `main`。缺少實體閘道不會阻擋 M1–M4，所有 gateway/MCP 驗證都用 `SIMULATION` 來源的離線資料。非阻斷的架構觀察與延後決策記錄於[架構規格](architecture.zh-TW.md#持續觀察非阻斷)。
